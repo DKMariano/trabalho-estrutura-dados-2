@@ -18,20 +18,35 @@ Rotas (18):
     /admin/clientes/<id>/inativar    exclusão lógica           Árvore B (ID)
     /admin/clientes/<id>/reativar    reativar cliente          Árvore B (ID)
     /admin/clientes/<id>/excluir     exclusão física           reconstrói as Árvores B
-    /admin/consulta                  consulta integrada        Árvore B + Tabela Hash
-    /admin/rede                      rede (Etapa 3)            dados demonstrativos
-    /admin/grafo                     grafo (Etapa 3)           dados demonstrativos
+    /admin/consulta                  consulta integrada        Árvore B + Tabela Hash + Grafo
+    /admin/rede                      rede (Etapa 3)            Grafo (BFS, DFS, Dijkstra)
+    /admin/grafo                     grafo (Etapa 3)           Grafo (adjacência e métricas)
 """
 
 from flask import render_template, request, redirect, url_for, flash
 
-from app import app, tabela_paises, paginar
+# ATENÇÃO!!! 
+# Bruno,  eu inclui esse import.
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from app import app, tabela_paises, grafo_rede, paginar
 
 from arquivos.persistencia_paises import salvar_paises
 from arquivos.persistencia_pacotes import carregar_pacotes
 
 from servicos.paises import resolver_pais, nome_do_pais, paises_agrupados_por_regiao
-from servicos.conectividade import consultar_cobertura_cliente, rota_demonstrativa
+
+# ATENÇÃO!!!
+# Bruno,  eu inclui esse import (substitui consultar_cobertura_cliente e rota_demonstrativa).
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from servicos.conectividade import consultar_conectividade
+
+# ATENÇÃO!!! 
+# Bruno,  eu inclui esse import.
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from servicos.rede import executar_busca, sincronizar_grafo
 from servicos.planos import plano_vigente, pacote_escolhido_pelo_admin, paises_abrangidos
 from servicos.clientes import (
     buscar_cliente_por_id,
@@ -49,15 +64,13 @@ from servicos.clientes import (
     associar_pacote
 )
 
-#ATENÇÃO!!!! APAGAR ESSE IMPORT QUANDO CRIAR O GRAFO
-from dados_site.dados_etapa03 import (
-    resumo_grafo,
-    rede_demonstracao,
-    execucao_demonstrativa,
-    ALGORITMOS_REDE,
-    INSTRUMENTACAO_REDE_DEMONSTRACAO,
-    EVENTOS_REDE_DEMONSTRACAO,
-)
+#ATENÇÃO!!!!
+# Bruno, eu inclui esse import.
+# Quando o Integrante 1 entregar o desenho, trocar pela linha abaixo:
+#   from servicos.desenho_rede import desenhar
+# Obs: lembre de excluir do código comentários que não são importantes
+from dados_site.dados_etapa03 import desenhar
+
 
 # Tecnologias oferecidas nos formulários de país.
 # A Tabela Hash aceita 2G a 5G e não pode ser alterada; a restrição fica só na tela.
@@ -75,7 +88,11 @@ def admin():
         total_paises=tabela_paises.tam(),
         arvore=resumo_arvore_b(),
         metricas=tabela_paises.metricas(),
-        grafo=resumo_grafo()
+        # ATENÇÃO!!
+        # Bruno, eu inclui esse código. 
+        # Por favor, revise e corrija o que for preciso.
+        # Obs: lembre de excluir do código comentários que não são importantes
+        grafo=grafo_rede.estatisticas()
     )
 
 
@@ -166,6 +183,7 @@ def admin_paises():
 def admin_cadastrar_pais():
 
     mensagem = None
+
     dados_formulario = {}
 
     if request.method == "POST":
@@ -187,6 +205,12 @@ def admin_cadastrar_pais():
         try:
             tabela_paises.inserir(codigo, nome, regiao, operadora, tecnologia)
             salvar_paises(tabela_paises)
+            
+            # ATENÇÃO!!
+            # Bruno, eu inclui esse código. 
+            # Por favor, revise e corrija o que for preciso.
+            # Obs: lembre de excluir do código comentários que não são importantes
+            sincronizar_grafo(grafo_rede, tabela_paises)
             flash("Cadastro realizado com sucesso!", "sucesso")
 
             return redirect(url_for("admin_paises"))
@@ -275,6 +299,13 @@ def admin_excluir_pais(codigo):
     try:
         tabela_paises.remover(codigo)
         salvar_paises(tabela_paises)
+
+        # ATENÇÃO!!
+        # Bruno, eu inclui esse código (D-03: as conexões do país excluído
+        # passam a ser ignoradas, com aviso nas telas da rede).
+        # Por favor, revise e corrija o que for preciso.
+        # Obs: lembre de excluir do código comentários que não são importantes
+        sincronizar_grafo(grafo_rede, tabela_paises)
         flash("País excluido com sucesso!", "sucesso")
     except ValueError as erro:
         flash(str(erro), "erro")
@@ -620,26 +651,31 @@ def admin_excluir_cliente(cliente_id):
 @app.route("/admin/consulta")
 def admin_consulta():
     """
-    Consulta integrada do PDF: Árvore B (cliente) -> Tabela Hash (destino).
-    A rota (Etapa 3) é apenas demonstrativa e não interfere no resultado.
+    Consulta integrada do enunciado (p. 7): Árvore B (cliente) -> Tabela Hash
+    (destino) -> pacote -> Grafo -> Dijkstra por menor latência (D-08).
+    Cliente padrão 3 (D-16): plano Europa Plus vigente, rota BR -> IT.
     """
+
+    # ATENÇÃO!!
+    # Bruno, eu inclui esse código. 
+    # Por favor, revise e corrija o que for preciso.
+    # Obs: lembre de excluir do código comentários que não são importantes
     formulario = {
-        "cliente": request.args.get("cliente", "1001").strip(),
+        "cliente": request.args.get("cliente", "3").strip(),
         # Origem e destino aceitam o nome ou o código do país (ex.: Itália ou IT)
         "origem": resolver_pais(request.args.get("origem", "BR"), tabela_paises),
         "destino": resolver_pais(request.args.get("destino", "IT"), tabela_paises)
     }
 
-    resposta = consultar_cobertura_cliente(
+    resposta = consultar_conectividade(
         formulario["cliente"],
+        formulario["origem"],
         formulario["destino"],
+        "menor_latencia",
         tabela_paises,
-        carregar_pacotes()
+        carregar_pacotes(),
+        grafo_rede
     )
-
-    rota = None
-    if resposta["coberto"]:
-        rota = rota_demonstrativa(formulario["origem"], formulario["destino"], "menor_latencia")
 
     return render_template(
         "admin/consulta.html",
@@ -647,8 +683,7 @@ def admin_consulta():
         formulario=formulario,
         origem_digitada=nome_do_pais(formulario["origem"], tabela_paises),
         destino_digitado=nome_do_pais(formulario["destino"], tabela_paises),
-        resposta=resposta,
-        rota=rota
+        resposta=resposta
     )
 
 
@@ -658,26 +693,46 @@ def admin_consulta():
 
 @app.route("/admin/rede")
 def admin_rede():
+    """
+    Página Rede (D-06, D-11): BFS, DFS ou Dijkstra por menor latência (D-08).
+    Só executa quando o formulário é enviado; abrir a página não mexe na
+    instrumentação.
+    """
     formulario = {
-        "algoritmo": request.args.get("algoritmo", "dfs"),
+        # ATENÇÃO!!
+        # Bruno, eu alterei esse formulário: algoritmo padrão "bfs" e sem "criterio"
+        # (o custo fica só na área do cliente, D-08).
+        # Obs: lembre de excluir do código comentários que não são importantes
+        "algoritmo": request.args.get("algoritmo", "bfs"),
         "origem": request.args.get("origem", "BR"),
-        "destino": request.args.get("destino", "IT"),
-        "criterio": request.args.get("criterio", "menor_latencia")
+        "destino": request.args.get("destino", "IT")
     }
+
+    execucao = None
+    # ATENÇÃO!!
+    # Bruno, eu inclui esse código. 
+    # Por favor, revise e corrija o que for preciso.
+    # Obs: lembre de excluir do código comentários que não são importantes
+    if "algoritmo" in request.args:
+        execucao = executar_busca(
+            grafo_rede,
+            tabela_paises,
+            formulario["algoritmo"],
+            formulario["origem"],
+            formulario["destino"]
+        )
 
     return render_template(
         "admin/rede.html",
-        rede=rede_demonstracao(),
-        grafo=resumo_grafo(),
-        algoritmos=ALGORITMOS_REDE,
-        instrumentacao=INSTRUMENTACAO_REDE_DEMONSTRACAO,
+        paises=sorted(tabela_paises.listar(), key=lambda item: item[1]["nome"]),
         formulario=formulario,
-        execucao=execucao_demonstrativa(
-            formulario["algoritmo"],
-            formulario["origem"],
-            formulario["destino"],
-            formulario["criterio"]
-        )
+        execucao=execucao,    
+        # ATENÇÃO!!
+        # Bruno, eu inclui esse código. 
+        # Por favor, revise e corrija o que for preciso.
+        # Obs: lembre de excluir do código comentários que não são importantes
+        aviso_ignoradas=grafo_rede.conexoes_ignoradas,
+        erro_rede=grafo_rede.erro
     )
 
 
@@ -685,12 +740,22 @@ def admin_rede():
 # GRAFO
 # =====================================
 
+# ATENÇÃO!!! 
+# Bruno,  eu inclui esse código.
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
 @app.route("/admin/grafo")
 def admin_grafo():
+    """
+    Página Grafo (D-07, D-11): estatísticas, desenho da rede completa,
+    lista de adjacência e instrumentação medida nas execuções reais.
+    """
     return render_template(
         "admin/grafo.html",
-        rede=rede_demonstracao(),
-        grafo=resumo_grafo(),
-        instrumentacao=INSTRUMENTACAO_REDE_DEMONSTRACAO,
-        eventos=EVENTOS_REDE_DEMONSTRACAO
+        estatisticas=grafo_rede.estatisticas(),
+        adjacencia=grafo_rede.lista_adjacencia(),
+        metricas=grafo_rede.metricas(),
+        imagem=desenhar(grafo_rede) if grafo_rede.disponivel else None,
+        aviso_ignoradas=grafo_rede.conexoes_ignoradas,
+        erro_rede=grafo_rede.erro
     )

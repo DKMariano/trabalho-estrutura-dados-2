@@ -120,12 +120,12 @@ class TesteLoginEBuscas(BaseIntegracao):
                          "Pendência N5: texto fixo obsoleto em templates/admin/dashboard.html")
 
     def test_consulta_integrada_cliente_x_pais(self):
-        html = self.html(self.cliente.get("/admin/consulta"))   # padrão: 1001 x IT
-        self.assertIn('value="1001"', html)
-        self.assertIn("Ines", html)
+        html = self.html(self.cliente.get("/admin/consulta"))   # padrão: 3 x IT (D-16)
+        self.assertIn('value="3"', html)
+        self.assertIn("Camila Moura", html)
         self.assertIn("Itália", html)
         self.assertIn("Árvore B de ID", html)
-        self.assertIn("buscar(1001)", html)
+        self.assertIn("buscar(3)", html)
         self.assertNotIn("A busca de clientes é simulada", html,
                          "Pendência P7: texto fixo obsoleto em templates/admin/consulta.html")
 

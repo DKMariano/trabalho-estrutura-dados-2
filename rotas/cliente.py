@@ -6,19 +6,32 @@ Rotas (5):
     /cliente/<id>                       painel do cliente         Árvore B (ID) + Tabela Hash
     /cliente/<id>/minha-conta           dados da conta            Árvore B (ID)
     /cliente/<id>/contratar             consulta e contratação    Árvore B + Tabela Hash
-    /cliente/<id>/minha-conectividade   cobertura e histórico     Árvore B + Tabela Hash
+    /cliente/<id>/minha-conectividade   diferencial (rota e histórico)  Árvore B + Hash + Grafo
     /cliente/<id>/historico             redireciona para a Minha conectividade
 """
 
 from flask import render_template, request, redirect, url_for, flash
 
-from app import app, tabela_paises, paginar
+# Bruno, eu inclui esse import.
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from app import app, tabela_paises, grafo_rede, paginar
 
 from arquivos.persistencia_pacotes import carregar_pacotes
-from arquivos.persistencia_historico import (carregar_historico, registrar_consulta)
+# Bruno, eu inclui esse import.
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from arquivos.persistencia_historico import carregar_historico, registrar_consulta, buscar_consulta
 
 from servicos.paises import resolver_pais, nome_do_pais, paises_agrupados_por_regiao
-from servicos.conectividade import consultar_cobertura_cliente, rota_demonstrativa
+# Bruno, eu inclui esse import (substitui rota_demonstrativa).
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from servicos.conectividade import consultar_cobertura_cliente, consultar_conectividade
+# Bruno, eu inclui esse import.
+# Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+from servicos.rede import CRITERIOS
 from servicos.planos import plano_vigente, sugestoes_upgrade
 from servicos.clientes import  buscar_cliente_por_id, MENSAGEM_INATIVO, processar_contratacao
 
@@ -235,18 +248,28 @@ def historico_do_cliente(cliente_id, pagina, por_pagina=5):
 )
 def minha_conectividade(cliente_id):
     """
-    Consulta de conectividade da área do cliente.
+    Minha conectividade: o diferencial (D-08, D-09; Planejamento 4.11).
 
-    Etapa 2: cliente (Árvore B, pela URL) × destino (Tabela Hash).
-    Etapa 3: rota demonstrativa e histórico (diferencial), ainda simulados.
+    POST: valida o critério (B-11), executa a consulta completa
+          (Árvore B → Hash → pacote → Grafo, um Dijkstra pelo critério) e,
+          se houver rota, grava no histórico e redireciona (PRG).
+          Sem rota: mostra a mensagem (B-07) e não grava.
+    GET com ?consulta=<id>: mostra o registro gravado. A rota é recalculada
+          com os mesmos dados (pesos fixos, B-03) para exibir trechos e
+          desenho; nada é gravado no GET, então F5 não duplica.
     """
+    # ATENÇÃO!!
+    # Bruno, essa rota foi reescrita para as telas funcionarem antes da entrega
+    # da estrutura (PRG, validação do critério e consultar_conectividade).
+    # Por favor, revise e corrija o que for preciso.
+    # Obs: lembre de excluir do código comentários que não são importantes
 
     cliente, bloqueio = cliente_liberado(cliente_id)
     if bloqueio:
         return bloqueio
 
-    resposta = None   # Etapa 2: decisão de cobertura
-    rota = None       # Etapa 3: rota simulada (só existe para BR -> IT)
+    resposta = None
+    registro = None
 
     formulario = {
         "origem": "BR",
@@ -265,35 +288,49 @@ def minha_conectividade(cliente_id):
         formulario["destino"] = resolver_pais(request.form.get("destino", ""), tabela_paises)
         formulario["criterio"] = request.form.get("criterio", "").strip()
 
-        # Etapa 2: o cliente vem da URL; o destino, do formulário.
-        resposta = consultar_cobertura_cliente(
-            cliente_id,
-            formulario["destino"],
-            tabela_paises,
-            carregar_pacotes()
-        )
-
-        # Etapa 3: só tenta a rota quando há cobertura.
-        if resposta["coberto"]:
-            rota = rota_demonstrativa(
+        if formulario["criterio"] not in CRITERIOS:
+            flash("Selecione um critério válido.", "danger")      # B-11
+        else:
+            resposta = consultar_conectividade(
+                cliente_id,
                 formulario["origem"],
                 formulario["destino"],
-                formulario["criterio"]
+                formulario["criterio"],
+                tabela_paises,
+                carregar_pacotes(),
+                grafo_rede
             )
 
-            if rota:
-                pais_origem = tabela_paises.buscar(formulario["origem"])
-                registrar_consulta(cliente_id, {
-                    "origem": {
-                        "codigo": formulario["origem"],
-                        "nome": pais_origem["nome"] if pais_origem else formulario["origem"]
-                    },
-                    "cobertura": {
-                        "codigo": formulario["destino"],
-                        "pais": resposta["destino"]["nome"]
-                    },
-                    "rota": rota
-                })
+            # Só consultas com rota vão para o histórico (B-10), com PRG (D-09).
+            # A rota trivial (origem = destino) só mostra a mensagem, sem gravar.
+            if resposta["situacao_rota"] == "ok":
+                novo = registrar_consulta(cliente_id, resposta["rota"])
+                return redirect(url_for(
+                    "minha_conectividade",
+                    cliente_id=cliente_id,
+                    consulta=novo["id"],
+                    _anchor="resultado"
+                ))
+
+    elif request.args.get("consulta"):
+        registro = buscar_consulta(request.args.get("consulta"), cliente_id)
+
+        if registro:
+            formulario = {
+                "origem": registro["origem"],
+                "destino": registro["destino"],
+                "criterio": registro["criterio"]
+            }
+            # Recalcula para mostrar trechos, quadros e desenho (não grava).
+            resposta = consultar_conectividade(
+                cliente_id,
+                registro["origem"],
+                registro["destino"],
+                registro["criterio"],
+                tabela_paises,
+                carregar_pacotes(),
+                grafo_rede
+            )
 
     return render_template(
         "cliente/minha_conectividade.html",
@@ -303,7 +340,7 @@ def minha_conectividade(cliente_id):
         origem_digitada=nome_do_pais(formulario["origem"], tabela_paises),
         destino_digitado=nome_do_pais(formulario["destino"], tabela_paises),
         resposta=resposta,
-        rota=rota,
+        registro=registro,
         pagina_ativa="conectividade",
         **historico_do_cliente(
             cliente_id,

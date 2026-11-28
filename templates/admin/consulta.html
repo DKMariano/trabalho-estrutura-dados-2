@@ -4,67 +4,98 @@
 
 {% block admin_content %}
 
-{% from "admin/_componentes.html" import banner, breadcrumb, aviso_simulacao %}
+{% from "admin/_componentes.html" import banner, breadcrumb %}
+{% from "admin/_grafo.html" import grafo as desenhar_grafo %}
 
-{# Nomes dos países (Tabela Hash), para mostrar a rota por extenso #}
-{% set nomes = {} %}
-{% for codigo, pais in paises %}{% set _ = nomes.update({codigo: pais.nome}) %}{% endfor %}
+{#
+  Consulta integrada do enunciado (p. 7; D-08; Tela 3): Árvore B → Tabela Hash
+  → pacote → Grafo → Dijkstra por MENOR LATÊNCIA. Sem critério, sem custo e
+  sem histórico (isso é do cliente, na Minha conectividade).
 
-{# Cor do alerta conforme o resultado da consulta #}
-{% set cores_situacao = {
-    "coberto": "success",
-    "sem_cobertura": "warning",
-    "sem_plano": "warning",
-    "expirado": "warning",
+  Variáveis (Planejamento 4.11): paises, formulario, origem_digitada,
+  destino_digitado e resposta (servicos.conectividade.consultar_conectividade).
+
+  Cor da borda esquerda = etapa: verde (Etapa 2), azul (Etapa 1), roxo (Etapa 3).
+#}
+
+{% set r = resposta %}
+
+{# Mensagens da B-07 para as situações da Etapa 2 (Planejamento 4.13).
+   As situações da rota já chegam com o texto em r.mensagem_rota. #}
+{% set nao_autorizado = "Destino não autorizado pelo plano. A rota não foi calculada." %}
+{% set mensagens_cadastro = {
+    "nao_encontrado": ["danger", "Cliente não encontrado. Confira o ID ou o e-mail."],
+    "inativo": ["danger", "Cliente inativo. A consulta de conectividade está bloqueada."],
+    "destino_inexistente": ["danger", "País não cadastrado. “" ~ formulario.destino ~ "” não está entre os países atendidos."],
+    "sem_plano": ["warning", nao_autorizado],
+    "expirado": ["warning", nao_autorizado],
+    "sem_cobertura": ["warning", nao_autorizado],
 } %}
+{% set cores_rota = {
+    "trivial": "info",
+    "sem_caminho": "warning",
+    "fora_da_rede": "warning",
+    "rede_indisponivel": "warning",
+    "criterio_invalido": "warning",
+    "origem_inexistente": "danger",
+    "destino_inexistente": "danger",
+} %}
+{% set icones = {"success": "bi-check-circle-fill", "danger": "bi-x-octagon-fill",
+                 "warning": "bi-exclamation-triangle-fill", "info": "bi-info-circle-fill"} %}
+
+{# Selo da etapa de cada passo: Árvore B e pacote (Etapa 2), Hash (Etapa 1), Grafo (Etapa 3) #}
+{% macro selo(estrutura) %}
+{% if estrutura.startswith("Tabela Hash") %}
+<span class="badge bg-primary-subtle text-primary-emphasis">Etapa 1</span>
+{% elif estrutura.startswith("Grafo") %}
+<span class="badge badge-roxo">Etapa 3</span>
+{% else %}
+<span class="badge bg-success-subtle text-success-emphasis">Etapa 2</span>
+{% endif %}
+{% endmacro %}
 
 {{ breadcrumb("Administrativo", url_for('admin'), "Consulta integrada") }}
-{{ banner("Consulta integrada", "Cliente pela Árvore B e destino pela Tabela Hash.") }}
+{{ banner("Consulta integrada", "Árvore B → Tabela Hash → pacote → Grafo → Dijkstra (menor latência).") }}
 
 <!-- PARÂMETROS DA CONSULTA -->
 <section class="card border-0 shadow-sm mb-4">
     <div class="card-body p-3 p-lg-4">
 
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <h2 class="h5 fw-bold border-start border-4 border-success ps-2 mb-0
-                       d-flex flex-wrap align-items-center gap-2">
-                Consultar cobertura do cliente
-                <span class="badge bg-success-subtle text-success-emphasis">Etapa 2</span>
-            </h2>
+        <h2 class="h5 fw-bold border-start border-4 border-secondary ps-2 mb-3">
+            Consultar conectividade do cliente
+        </h2>
 
-            <button type="button" class="btn btn-link btn-sm p-0 ms-auto"
-                    data-bs-toggle="modal" data-bs-target="#modalSimulacao">
-                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>O que é simulado?
-            </button>
-        </div>
-
-        <form action="{{ url_for('admin_consulta') }}" method="GET"
-              class="row g-3 align-items-end">
+        <form action="{{ url_for('admin_consulta') }}" method="GET" class="row g-3 align-items-end">
 
             <div class="col-12 col-md-6 col-xl-3">
-                <label for="cliente" class="form-label fw-semibold">Cliente (ID ou e-mail)</label>
+                <label for="cliente" class="form-label fw-semibold">
+                    Cliente (ID ou e-mail)
+                    <span class="badge bg-success-subtle text-success-emphasis">Etapa 2</span>
+                </label>
                 <input type="text" id="cliente" name="cliente" class="form-control" required
-                       placeholder="Ex.: 1001 ou ines@ed2.com" value="{{ formulario.cliente }}">
+                       placeholder="Ex.: 3 ou ines@ed2.com" value="{{ formulario.cliente }}">
             </div>
 
             <div class="col-12 col-md-6 col-xl-3">
                 <label for="origem" class="form-label fw-semibold">
-                    Origem <span class="badge badge-roxo">Etapa 3</span>
+                    Origem <span class="badge bg-success-subtle text-success-emphasis">Etapa 2</span>
                 </label>
                 <input type="text" id="origem" name="origem" class="form-control"
-                       list="listaPaises" autocomplete="off"
+                       list="listaPaises" required autocomplete="off"
                        placeholder="Ex.: Brasil ou BR" value="{{ origem_digitada }}">
             </div>
 
             <div class="col-12 col-md-6 col-xl-3">
-                <label for="destino" class="form-label fw-semibold">Destino</label>
+                <label for="destino" class="form-label fw-semibold">
+                    Destino <span class="badge badge-roxo">Etapa 3</span>
+                </label>
                 <input type="text" id="destino" name="destino" class="form-control"
                        list="listaPaises" required autocomplete="off"
                        placeholder="Ex.: Itália ou IT" value="{{ destino_digitado }}">
             </div>
 
-            {# Sugestões: os países da Tabela Hash. Aceita o nome ou o código (ID);
-               dá para digitar um país que não exista, para ver o erro. #}
+            {# Sugestões: os países da Tabela Hash. Aceita o nome ou o código;
+               dá para digitar um país que não exista, para ver a mensagem. #}
             <datalist id="listaPaises">
                 {% for codigo, pais in paises %}
                 <option value="{{ pais.nome }}">{{ codigo }}</option>
@@ -80,9 +111,9 @@
             <div class="col-12">
                 <small class="text-secondary">
                     Número: busca na Árvore B de ID. Texto com "@": busca na Árvore B de e-mail.
-                    Origem e destino aceitam o nome ou o código do país (ex.: Itália ou IT);
-                    o destino é consultado pela chave na Tabela Hash. A origem só é usada
-                    pela rota da Etapa 3.
+                    Origem e destino aceitam o nome ou o código do país (ex.: Itália ou IT).
+                    A rota só é calculada se o destino estiver autorizado pelo plano; ela pode
+                    passar por qualquer país da rede, e a origem não precisa estar no pacote.
                 </small>
             </div>
 
@@ -91,20 +122,254 @@
     </div>
 </section>
 
-{% if resposta %}
+{% if r %}
 
-<!-- RESULTADO -->
-<div class="alert alert-{{ cores_situacao.get(resposta.situacao, 'danger') }} d-flex align-items-start gap-2"
-     role="status">
-    <i class="bi {{ 'bi-check-circle-fill' if resposta.coberto else 'bi-exclamation-triangle-fill' }} fs-5"
-       aria-hidden="true"></i>
+<!-- RESULTADO: mensagem da situação (B-07) -->
+{% set cadastro = mensagens_cadastro.get(r.situacao) %}
+{% if cadastro %}
+{% set cor = cadastro[0] %}
+<div class="alert alert-{{ cor }} d-flex align-items-start gap-2" role="alert">
+    <i class="bi {{ icones[cor] }} fs-5" aria-hidden="true"></i>
     <div>
-        <strong>{{ "Cobertura disponível." if resposta.coberto else "Sem cobertura." }}</strong>
-        {{ resposta.mensagem }}
+        <strong>{{ cadastro[1] }}</strong>
+        {% if cor == 'warning' %}<div class="small">{{ r.mensagem }}</div>{% endif %}
     </div>
 </div>
+{% elif r.situacao_rota and r.situacao_rota != 'ok' %}
+{% set cor = cores_rota.get(r.situacao_rota, 'warning') %}
+<div class="alert alert-{{ cor }} d-flex align-items-start gap-2" role="{{ 'status' if cor == 'info' else 'alert' }}">
+    <i class="bi {{ icones[cor] }} fs-5" aria-hidden="true"></i>
+    <strong>{{ r.mensagem_rota }}</strong>
+</div>
+{% elif r.rota_disponivel %}
+<div class="alert alert-success d-flex align-items-start gap-2" role="status">
+    <i class="bi {{ icones['success'] }} fs-5" aria-hidden="true"></i>
+    <div><strong>Cobertura disponível e rota encontrada.</strong> {{ r.mensagem }}</div>
+</div>
+{% elif not r.coberto %}
+<div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+    <i class="bi {{ icones['warning'] }} fs-5" aria-hidden="true"></i>
+    <strong>{{ r.mensagem }}</strong>
+</div>
+{% endif %}
 
-<!-- PASSOS: o que cada estrutura respondeu -->
+
+<!-- CARDS 2 × 2: uma coluna no celular, duas a partir de lg -->
+{% if r.cliente %}
+{% set c = r.cliente %}
+<div class="row row-cols-1 row-cols-lg-2 g-4 mb-4">
+
+    <!-- CLIENTE · Árvore B (Etapa 2) -->
+    <div class="col">
+        <section class="card h-100 border-0 border-start border-4 border-success shadow-sm">
+            <div class="card-body p-3 p-lg-4">
+
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-person fs-3 text-success" aria-hidden="true"></i>
+                    <h3 class="h5 fw-bold mb-0">Cliente</h3>
+                    <span class="badge bg-success-subtle text-success-emphasis ms-auto">Etapa 2</span>
+                </div>
+
+                <table class="table table-sm align-middle mb-0" aria-label="Dados do cliente">
+                    <tbody>
+                        <tr><th scope="row" class="fw-normal w-50">ID</th><td class="fw-bold">{{ c.id }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">Nome</th><td class="fw-bold">{{ c.nome }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">E-mail</th><td class="fw-bold text-break">{{ c.email }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">eSIM</th><td class="fw-bold">{{ c.esim }}</td></tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Status</th>
+                            <td>
+                                {% if c.status == 'ativo' %}
+                                <span class="badge text-bg-success">Ativo</span>
+                                {% else %}
+                                <span class="badge text-bg-danger">Inativo</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Posição no arquivo</th>
+                            <td class="fw-bold">{{ r.instrumentacao.posicao }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+            </div>
+        </section>
+    </div>
+
+    <!-- PACOTE ASSOCIADO (Etapa 2) -->
+    {% if r.pacote or r.situacao == 'sem_plano' %}
+    {% set p = r.pacote %}
+    <div class="col">
+        <section class="card h-100 border-0 border-start border-4 border-success shadow-sm">
+            <div class="card-body p-3 p-lg-4">
+
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-box-seam fs-3 text-success" aria-hidden="true"></i>
+                    <h3 class="h5 fw-bold mb-0">Pacote associado</h3>
+                    <span class="badge bg-success-subtle text-success-emphasis ms-auto">Etapa 2</span>
+                </div>
+
+                {% if p %}
+                <table class="table table-sm align-middle mb-0" aria-label="Pacote do cliente">
+                    <tbody>
+                        <tr><th scope="row" class="fw-normal w-50">Código</th><td class="fw-bold">{{ p.codigo }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">Nome</th><td class="fw-bold">{{ p.nome }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">Dados</th><td class="fw-bold">{{ p.dados_gb }} GB</td></tr>
+                        <tr><th scope="row" class="fw-normal">Validade</th><td class="fw-bold">{{ p.validade_dias }} dias</td></tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Vigência</th>
+                            <td class="fw-bold">
+                                {{ c.contratacao_inicio | data_br }} a {{ c.contratacao_fim | data_br }}
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Situação do plano</th>
+                            <td>
+                                {% if r.situacao == 'expirado' %}
+                                <span class="badge text-bg-warning">Expirado</span>
+                                {% else %}
+                                <span class="badge text-bg-success">Vigente</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% if p.categoria == 'Basic' %}
+                        <tr>
+                            <th scope="row" class="fw-normal">Países escolhidos</th>
+                            <td class="fw-bold">{{ c.paises_ativos | join(', ') }}</td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="text-secondary mb-0">Sem plano contratado.</p>
+                {% endif %}
+
+            </div>
+        </section>
+    </div>
+    {% endif %}
+
+    {% if r.destino %}
+    {% set d = r.destino %}
+
+    <!-- DESTINO · Tabela Hash (Etapa 1) -->
+    <div class="col">
+        <section class="card h-100 border-0 border-start border-4 border-primary shadow-sm">
+            <div class="card-body p-3 p-lg-4">
+
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-globe2 fs-3 text-primary" aria-hidden="true"></i>
+                    <h3 class="h5 fw-bold mb-0">Destino</h3>
+                    <span class="badge bg-primary-subtle text-primary-emphasis ms-auto">Etapa 1</span>
+                </div>
+
+                <table class="table table-sm align-middle mb-0" aria-label="Dados do destino">
+                    <tbody>
+                        <tr><th scope="row" class="fw-normal w-50">País</th><td class="fw-bold">{{ d.nome }} ({{ d.codigo }})</td></tr>
+                        <tr><th scope="row" class="fw-normal">Continente</th><td class="fw-bold">{{ d.regiao }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">Operadora</th><td class="fw-bold">{{ d.operadora }}</td></tr>
+                        <tr><th scope="row" class="fw-normal">Tecnologia</th><td class="fw-bold">{{ d.tecnologia }}</td></tr>
+                        <tr>
+                            {# B-06: autorização do plano, separada da rota (card ao lado) #}
+                            <th scope="row" class="fw-normal">Autorizado pelo plano</th>
+                            <td>
+                                {% if r.autorizado %}
+                                <span class="badge text-bg-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Sim</span>
+                                {% else %}
+                                <span class="badge text-bg-warning">Não</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+            </div>
+        </section>
+    </div>
+
+    <!-- ROTA NA REDE · Grafo (Etapa 3) -->
+    <div class="col">
+        <section class="card h-100 border-0 border-start border-4 border-roxo shadow-sm">
+            <div class="card-body p-3 p-lg-4">
+
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-share fs-3 text-roxo" aria-hidden="true"></i>
+                    <h3 class="h5 fw-bold mb-0">Rota na rede</h3>
+                    <span class="badge badge-roxo ms-auto">Etapa 3</span>
+                </div>
+
+                {% set rota = r.rota %}
+                <table class="table table-sm align-middle mb-0" aria-label="Rota na rede">
+                    <tbody>
+                        <tr>
+                            {# B-06: rota na rede, separada da autorização do plano #}
+                            <th scope="row" class="fw-normal w-50">Rota disponível</th>
+                            <td>
+                                {% if r.rota_disponivel %}
+                                <span class="badge text-bg-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Sim</span>
+                                {% elif r.situacao_rota %}
+                                {# Mesma cor da mensagem da B-07: vermelho para país não cadastrado #}
+                                <span class="badge text-bg-{{ cores_rota.get(r.situacao_rota, 'warning') }}">Não</span>
+                                {% else %}
+                                <span class="badge text-bg-light border">Não calculada</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Melhor rota (menor latência)</th>
+                            <td class="fw-bold">
+                                {% if rota %}
+                                {% for codigo in rota.caminho %}{{ rota.nomes.get(codigo, codigo) }}{% if not loop.last %} → {% endif %}{% endfor %}
+                                {% else %}—{% endif %}
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Latência estimada</th>
+                            <td class="fw-bold">{{ (rota.latencia_total_ms ~ ' ms') if rota else '—' }}</td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="fw-normal">Saltos</th>
+                            <td class="fw-bold">{{ rota.saltos if rota else '—' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                {% if not rota %}
+                <p class="small text-secondary mt-2 mb-0">
+                    {% if r.situacao_rota %}
+                    {{ r.mensagem_rota }}
+                    {% else %}
+                    A rota só é calculada quando o destino está autorizado pelo plano.
+                    {% endif %}
+                </p>
+                {% endif %}
+
+            </div>
+        </section>
+    </div>
+    {% endif %}
+
+</div>
+{% endif %}
+
+<!-- GRAFO: desenho com a rota destacada -->
+{% if r.imagem %}
+<section class="card border-0 border-start border-4 border-roxo shadow-sm mb-4">
+    <div class="card-body p-3 p-lg-4">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <i class="bi bi-diagram-3 fs-3 text-roxo" aria-hidden="true"></i>
+            <h3 class="h5 fw-bold mb-0">Rota no grafo</h3>
+            <span class="badge badge-roxo ms-auto">Etapa 3</span>
+        </div>
+        <p class="small text-secondary mb-3">Rota destacada; latência em ms em cada conexão.</p>
+        {{ desenhar_grafo(r.imagem) }}
+    </div>
+</section>
+{% endif %}
+
+<!-- CAMINHO DA CONSULTA: o que cada estrutura respondeu, na ordem do enunciado -->
+{% if r.passos %}
 <section class="card border-0 shadow-sm mb-4">
     <div class="card-body p-3 p-lg-4">
         <h2 class="h5 fw-bold border-start border-4 border-secondary ps-2 mb-3">
@@ -119,234 +384,22 @@
                         <th scope="col">Estrutura</th>
                         <th scope="col">Operação</th>
                         <th scope="col">Resultado</th>
-                        <th scope="col" class="text-end">Origem do dado</th>
+                        <th scope="col" class="text-end">Etapa</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for passo in resposta.passos %}
+                    {% for passo in r.passos %}
                     <tr>
                         <td>{{ loop.index }}</td>
                         <td class="fw-semibold">{{ passo.estrutura }}</td>
                         <td><code>{{ passo.operacao }}</code></td>
                         <td>{{ passo.resultado }}</td>
-                        <td class="text-end">
-                            {% if passo.simulado %}
-                            <span class="badge text-bg-warning">Simulado</span>
-                            {% else %}
-                            <span class="badge text-bg-success">Real</span>
-                            {% endif %}
-                        </td>
+                        <td class="text-end">{{ selo(passo.estrutura) }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-
-        <p class="small text-secondary mt-3 mb-0">
-            O cliente é localizado pela Árvore B (ID ou e-mail), que devolve a posição do
-            registro no clientes.json; o destino é consultado na Tabela Hash. Comparações e
-            nós visitados são medidos na busca real.
-        </p>
-    </div>
-</section>
-
-<!-- Uma coluna no celular, duas a partir de lg. A cor da borda esquerda é a
-     da etapa: verde (Etapa 2), azul (Etapa 1) e roxo (Etapa 3). -->
-<div class="row row-cols-1 row-cols-lg-2 g-4 mb-4">
-
-    <!-- CLIENTE · Árvore B -->
-    {% if resposta.cliente %}
-    {% set c = resposta.cliente %}
-    <div class="col">
-        <section class="card h-100 border-0 border-start border-4 border-success shadow-sm">
-            <div class="card-body p-3 p-lg-4">
-
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <i class="bi bi-person fs-3 text-success" aria-hidden="true"></i>
-                    <h3 class="h5 fw-bold mb-0">Cliente</h3>
-                    <span class="badge bg-success-subtle text-success-emphasis ms-auto">Árvore B</span>
-                </div>
-
-                <table class="table table-sm align-middle mb-0" aria-label="Dados do cliente">
-                    <tbody>
-                        <tr><th scope="row" class="fw-normal w-50">ID</th><td class="fw-bold">{{ c.id }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">Nome</th><td class="fw-bold">{{ c.nome }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">E-mail</th><td class="fw-bold">{{ c.email }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">eSIM</th><td class="fw-bold">{{ c.esim }}</td></tr>
-                        <tr>
-                            <th scope="row" class="fw-normal">Status</th>
-                            <td>
-                                {% if c.status == 'ativo' %}
-                                <span class="badge text-bg-success">Ativo</span>
-                                {% else %}
-                                <span class="badge text-bg-danger">Inativo</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        <tr>
-                            <th scope="row" class="fw-normal">Posição no arquivo</th>
-                            <td class="fw-bold">{{ resposta.instrumentacao.posicao }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-            </div>
-        </section>
-    </div>
-    {% endif %}
-
-    <!-- PACOTE ASSOCIADO -->
-    {% if resposta.pacote %}
-    {% set p = resposta.pacote %}
-    <div class="col">
-        <section class="card h-100 border-0 border-start border-4 border-success shadow-sm">
-            <div class="card-body p-3 p-lg-4">
-
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <i class="bi bi-box-seam fs-3 text-success" aria-hidden="true"></i>
-                    <h3 class="h5 fw-bold mb-0">Pacote associado</h3>
-                    {% if resposta.situacao == 'expirado' %}
-                    <span class="badge text-bg-warning ms-auto">Plano expirado</span>
-                    {% else %}
-                    <span class="badge bg-success-subtle text-success-emphasis ms-auto">Plano vigente</span>
-                    {% endif %}
-                </div>
-
-                <table class="table table-sm align-middle mb-0" aria-label="Pacote do cliente">
-                    <tbody>
-                        <tr><th scope="row" class="fw-normal w-50">Código</th><td class="fw-bold">{{ p.codigo }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">Nome</th><td class="fw-bold">{{ p.nome }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">Franquia</th><td class="fw-bold">{{ p.dados_gb }} GB</td></tr>
-                        <tr>
-                            <th scope="row" class="fw-normal">Vigência</th>
-                            <td class="fw-bold">
-                                {{ resposta.cliente.contratacao_inicio | data_br }} a
-                                {{ resposta.cliente.contratacao_fim | data_br }}
-                            </td>
-                        </tr>
-                        {% if p.categoria == 'Basic' %}
-                        <tr>
-                            <th scope="row" class="fw-normal">Países escolhidos</th>
-                            <td class="fw-bold">{{ resposta.cliente.paises_ativos | join(', ') }}</td>
-                        </tr>
-                        {% endif %}
-                    </tbody>
-                </table>
-
-            </div>
-        </section>
-    </div>
-    {% elif resposta.situacao == 'sem_plano' %}
-    <div class="col">
-        <section class="card h-100 border-0 border-start border-4 border-success shadow-sm">
-            <div class="card-body p-3 p-lg-4">
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <i class="bi bi-box-seam fs-3 text-success" aria-hidden="true"></i>
-                    <h3 class="h5 fw-bold mb-0">Pacote associado</h3>
-                </div>
-                <p class="text-secondary mb-0">Sem plano contratado.</p>
-            </div>
-        </section>
-    </div>
-    {% endif %}
-
-    <!-- DESTINO · Tabela Hash -->
-    {% if resposta.destino %}
-    {% set d = resposta.destino %}
-    <div class="col">
-        <section class="card h-100 border-0 border-start border-4 border-primary shadow-sm">
-            <div class="card-body p-3 p-lg-4">
-
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <i class="bi bi-globe2 fs-3 text-primary" aria-hidden="true"></i>
-                    <h3 class="h5 fw-bold mb-0">Destino</h3>
-                    <span class="badge bg-primary-subtle text-primary-emphasis ms-auto">Tabela Hash</span>
-                </div>
-
-                <table class="table table-sm align-middle mb-0" aria-label="Dados do destino">
-                    <tbody>
-                        <tr><th scope="row" class="fw-normal w-50">País</th><td class="fw-bold">{{ d.nome }} ({{ d.codigo }})</td></tr>
-                        <tr><th scope="row" class="fw-normal">Continente</th><td class="fw-bold">{{ d.regiao }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">Operadora</th><td class="fw-bold">{{ d.operadora }}</td></tr>
-                        <tr><th scope="row" class="fw-normal">Tecnologia</th><td class="fw-bold">{{ d.tecnologia }}</td></tr>
-                        <tr>
-                            <th scope="row" class="fw-normal">Cobertura do plano</th>
-                            <td>
-                                {% if resposta.coberto %}
-                                <span class="badge text-bg-success"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Disponível</span>
-                                {% else %}
-                                <span class="badge text-bg-warning">Não coberto</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-
-            </div>
-        </section>
-    </div>
-    {% endif %}
-
-    <!-- ROTA · Grafo (Etapa 3) -->
-    {% if resposta.coberto %}
-    <div class="col">
-        <section class="card h-100 border-0 border-start border-4 border-roxo shadow-sm">
-            <div class="card-body p-3 p-lg-4">
-
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <i class="bi bi-share fs-3 text-roxo" aria-hidden="true"></i>
-                    <h3 class="h5 fw-bold mb-0">Rota</h3>
-                    <span class="badge badge-roxo ms-auto">Etapa 3 · Grafo</span>
-                </div>
-
-                {% if rota %}
-                {% set n_conexoes = rota.trechos | length %}
-                <p class="fw-bold text-center border-top pt-3 mb-3">
-                    {% for codigo in rota.caminho %}{{ nomes.get(codigo, codigo) }}{% if not loop.last %} → {% endif %}{% endfor %}
-                </p>
-
-                <div class="bg-roxo-subtle rounded-3 text-center p-3 mb-3">
-                    <div class="display-6 fw-bold lh-1 mb-1">{{ rota.latencia_total_ms }} ms</div>
-                    <div class="small">Latência total simulada</div>
-                </div>
-
-                <p class="text-secondary text-center mb-0">
-                    {{ n_conexoes }} {{ 'conexão' if n_conexoes == 1 else 'conexões' }}
-                    · critério: {{ rota.criterio | lower }}
-                    · <span class="badge text-bg-warning">Simulado</span>
-                </p>
-                {% else %}
-                <p class="text-secondary mb-0">
-                    O cálculo da rota de menor latência (grafo + Dijkstra) será implementado
-                    na Etapa 3. Nesta etapa existe apenas a rota simulada de BR para IT.
-                </p>
-                {% endif %}
-
-            </div>
-        </section>
-    </div>
-    {% endif %}
-
-</div>
-
-<!-- PLANOS COMPATÍVEIS -->
-{% if resposta.planos_compativeis %}
-<section class="card border-0 shadow-sm mb-4">
-    <div class="card-body p-3 p-lg-4">
-        <h2 class="h5 fw-bold border-start border-4 border-success ps-2 mb-3">
-            Planos compatíveis com {{ resposta.destino.nome }}
-        </h2>
-        <ul class="list-group list-group-flush">
-            {% for plano in resposta.planos_compativeis %}
-            <li class="list-group-item d-flex flex-wrap justify-content-between gap-2 px-0">
-                <span><strong>{{ plano.codigo }} · {{ plano.nome }}</strong>
-                    — {{ plano.dados_gb }} GB, {{ plano.validade_dias }} dias</span>
-                {% if plano.categoria == 'Basic' %}
-                <small class="text-secondary">{{ resposta.destino.nome }} deverá ser um dos 3 países escolhidos</small>
-                {% endif %}
-            </li>
-            {% endfor %}
-        </ul>
     </div>
 </section>
 {% endif %}
@@ -356,13 +409,5 @@
 <a href="{{ url_for('admin') }}" class="btn btn-outline-secondary">
     <i class="bi bi-arrow-left me-2" aria-hidden="true"></i>Voltar ao dashboard
 </a>
-
-{{ aviso_simulacao(
-    "modalSimulacao",
-    "Dados simulados",
-    "A busca do cliente usa a Árvore B real e o destino é consultado na Tabela Hash real. Somente a rota é simulada: ela será calculada pelo grafo (Dijkstra) na Etapa 3.",
-    2,
-    "secondary"
-) }}
 
 {% endblock %}

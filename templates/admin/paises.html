@@ -33,7 +33,14 @@
             <div class="col-12 col-lg-5">
                 <label for="busca" class="form-label fw-semibold">Buscar país</label>
                 <input type="search" class="form-control" id="busca" name="busca"
-                       value="{{ busca }}" placeholder="Nome ou código do país">
+                       value="{{ busca }}" placeholder="Nome ou código do país"
+                       aria-describedby="ajuda-busca">
+                <div id="ajuda-busca" class="form-text">
+                    A Tabela Hash localiza o país diretamente só pelo código completo (a chave).
+                    Nesta busca, o texto digitado (parte do nome ou do código) é comparado com a
+                    lista de países, e cada país encontrado é depois recuperado na Tabela Hash
+                    pelo código.
+                </div>
             </div>
 
             <div class="col-12 col-md-6 col-lg-3">

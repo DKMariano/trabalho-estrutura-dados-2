@@ -2,23 +2,15 @@
 """
 DGB SIM — Serviço de conectividade.
 
-Coordena a consulta integrada do PDF (Etapa 2):
+Coordena a consulta integrada do enunciado:
 
-    Árvore B (cliente) -> pacote do cliente -> Tabela Hash (destino)
-    -> decisão de cobertura
-
-e, separadamente, a rota demonstrativa da Etapa 3.
-
-Nesta versão:
-- Clientes: busca simulada (mesma interface da Árvore B real).
-- Países: Tabela Hash existente (operação real).
-- Pacotes: catálogo pacotes.json.
-- Rotas: cenários demonstrativos predefinidos (Etapa 3).
+    Árvore B (cliente) -> Tabela Hash (destino) -> pacote do cliente
+    -> decisão de cobertura (Etapa 2: consultar_cobertura_cliente)
+    -> Grafo + Dijkstra (Etapa 3: consultar_conectividade)
 
 A consulta da Etapa 2 NÃO depende da rota: funciona para qualquer
-cliente e qualquer destino.
-
-Não executa algoritmos de grafos.
+cliente e qualquer destino. Os algoritmos ficam na classe Grafo;
+este módulo só coordena as estruturas.
 """
 
 # Backend de clientes da Etapa 2: buscas pelas Árvores B (ID e e-mail).
@@ -26,7 +18,8 @@ from servicos.clientes import buscar_cliente_por_id, buscar_cliente_por_email
 
 from servicos.planos import plano_vigente, cobertura_do_plano, planos_compativeis
 
-from dados_site.dados_etapa03 import CENARIOS_DEMONSTRACAO
+from servicos.rede import calcular_rota
+
 
 
 # =====================================================================
@@ -193,41 +186,65 @@ def consultar_cobertura_cliente(identificador, destino, tabela_paises, pacotes):
 
 
 # =====================================================================
-# ETAPA 3 — ROTA DEMONSTRATIVA (sem grafo real)
+# ETAPA 3 — CONSULTA INTEGRADA COMPLETA (Árvore B → Hash → pacote → Grafo)
 # =====================================================================
 
-def rota_demonstrativa(origem, destino, criterio):
-    """
-    Devolve a rota simulada da combinação, ou None se não houver cenário.
 
-    Apenas BR -> IT possui cenário. O cálculo real (grafo + Dijkstra)
-    será implementado na Etapa 3.
+# ATENÇÃO!!
+# Bruno, esse dicionário e função foram criadas para as telas funcionarem antes
+# da entrega da estrutura. Por favor, revise e corrija o que for preciso.
+# Obs: lembre de excluir do código comentários que não são importantes
+
+NOMES_CRITERIOS = {"menor_latencia": "latência", "menor_custo": "custo"}
+
+def consultar_conectividade(identificador, origem, destino, criterio,
+                            tabela_paises, pacotes, grafo):
     """
+    Consulta do enunciado (p. 7) e do diferencial, na ordem da B-07:
+
+    1. consultar_cobertura_cliente: Árvore B → status → Tabela Hash →
+       pacote → vigência → cobertura (Etapa 2, sem alteração);
+    2. só se o destino estiver autorizado pelo plano: calcular_rota
+       (Grafo + Dijkstra), acrescentando o passo "Grafo" em passos.
+
+    Devolve as chaves de consultar_cobertura_cliente mais:
+    autorizado, rota_disponivel, situacao_rota, mensagem_rota, rota e imagem.
+    """
+    resposta = consultar_cobertura_cliente(identificador, destino, tabela_paises, pacotes)
+
+    resposta.update({
+        "autorizado": resposta["coberto"],   # quadro "Destino autorizado pelo plano" (B-06)
+        "rota_disponivel": False,            # quadro "Rota disponível na rede" (B-06)
+        "situacao_rota": None,
+        "mensagem_rota": "",
+        "rota": None,
+        "imagem": None,
+    })
+
+    if not resposta["coberto"]:
+        return resposta                      # sem autorização, a rota não é calculada
+
     origem = str(origem or "").strip().upper()
     destino = str(destino or "").strip().upper()
-    criterio = str(criterio or "").strip()
 
-    cenario = CENARIOS_DEMONSTRACAO.get((origem, destino, criterio))
+    calculo = calcular_rota(grafo, tabela_paises, origem, destino, criterio)
+    rota = calculo["rota"]
 
-    if cenario is None:
-        return None
+    resposta.update({
+        "rota_disponivel": rota is not None,
+        "situacao_rota": calculo["situacao"],
+        "mensagem_rota": calculo["mensagem"],
+        "rota": rota,
+        "imagem": calculo["imagem"],
+    })
 
-    caminho = cenario["caminho"]
-    latencias = cenario["latencias_trechos"]
+    peso = NOMES_CRITERIOS.get(criterio, criterio)
+    resposta["passos"].append({
+        "estrutura": "Grafo",
+        "operacao": f"Dijkstra({origem}, {destino}, {peso})",
+        "resultado": (f"rota encontrada · {rota['saltos']} saltos" if rota
+                      else calculo["mensagem"]),
+        "simulado": False,
+    })
 
-    trechos = [
-        {"origem": caminho[i], "destino": caminho[i + 1], "latencia_ms": latencias[i]}
-        for i in range(len(caminho) - 1)
-    ]
-
-    return {
-        "origem": origem,
-        "destino": destino,
-        "criterio": cenario["criterio"],
-        "algoritmo_previsto": cenario["algoritmo_previsto"],
-        "caminho": caminho.copy(),
-        "trechos": trechos,
-        "latencia_total_ms": cenario["latencia_total_ms"],
-        "custo_total_usd": cenario["custo_total_usd"],
-        "calculada": False,
-    }
+    return resposta

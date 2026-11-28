@@ -4,54 +4,76 @@
 
 {% block cliente_content %}
 
-{% from "cliente/_componentes.html" import banner, aviso_simulacao %}
+{% from "cliente/_componentes.html" import banner %}
+{% from "admin/_grafo.html" import grafo as desenhar_grafo %}
 
-{# Nomes dos países (Tabela Hash), para mostrar a rota por extenso #}
-{% set nomes = {} %}
-{% for codigo, pais in paises %}{% set _ = nomes.update({codigo: pais.nome}) %}{% endfor %}
+{#
+  Minha conectividade: o DIFERENCIAL da equipe (D-08, D-09; Tela 4).
+  Critério da rota (menor latência ou menor custo), um Dijkstra por consulta,
+  os dois totais da mesma rota, trechos, desenho e histórico com PRG.
+
+  Variáveis (Planejamento 4.11): cliente, paises, formulario, origem_digitada,
+  destino_digitado, resposta (consultar_conectividade), registro (histórico,
+  depois do PRG) e a paginação do histórico.
+
+  Bruno, eu reescrevi este template para o novo contrato. Por favor, revise.
+#}
+
+{% set r = resposta %}
+{% set criterios = {"menor_latencia": "Latência", "menor_custo": "Custo"} %}
+
+{# Mensagens da B-07 (Planejamento 4.13). As da rota já vêm em r.mensagem_rota. #}
+{% set nao_autorizado = "Destino não autorizado pelo plano. A rota não foi calculada." %}
+{% set mensagens_cadastro = {
+    "destino_inexistente": ["danger", "País não cadastrado. “" ~ formulario.destino ~ "” não está entre os países atendidos."],
+    "sem_plano": ["warning", nao_autorizado],
+    "expirado": ["warning", nao_autorizado],
+    "sem_cobertura": ["warning", nao_autorizado],
+} %}
+{% set cores_rota = {
+    "trivial": "info",
+    "sem_caminho": "warning",
+    "fora_da_rede": "warning",
+    "rede_indisponivel": "warning",
+    "criterio_invalido": "warning",
+    "origem_inexistente": "danger",
+    "destino_inexistente": "danger",
+} %}
+{% set icones = {"danger": "bi-x-octagon-fill", "warning": "bi-exclamation-triangle-fill",
+                 "info": "bi-info-circle-fill"} %}
+
+{% macro uc(valor) %}{{ "%.2f" | format(valor) | replace('.', ',') }} UC{% endmacro %}
 
 {{ banner("Minha conectividade",
-          "Diferencial da equipe: Roteamento multicritério com histórico de consultas") }}
+          "Diferencial da equipe: roteamento multicritério com histórico de consultas") }}
 
-<!-- CONSULTAR ROTA -->
+<!-- CALCULAR ROTA -->
 <section class="card border-0 shadow-sm mb-4">
     <div class="card-body p-3 p-lg-4">
 
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <h2 class="h5 fw-bold mb-0">
-                <span class="cliente-marcador bg-roxo"></span>
-                Consultar rota
-            </h2>
+        <h2 class="h5 fw-bold mb-3">
+            <span class="cliente-marcador bg-roxo"></span>
+            Calcular rota
+        </h2>
 
-            <button type="button" class="btn btn-link btn-sm p-0 ms-auto"
-                    data-bs-toggle="modal" data-bs-target="#modalSimulacao">
-                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>O que é simulado?
-            </button>
-        </div>
-
-        <form action="{{ url_for('minha_conectividade', cliente_id=cliente.id) }}"
-              method="POST">
+        <form action="{{ url_for('minha_conectividade', cliente_id=cliente.id) }}" method="POST">
             <div class="row g-3 align-items-end">
 
                 <div class="col-12 col-md-6 col-xl-3">
-                    <label for="origem" class="form-label fw-semibold">
-                        País de Origem
-                    </label>
+                    <label for="origem" class="form-label fw-semibold">Origem</label>
                     <input type="text" id="origem" name="origem" class="form-control"
                            list="listaPaises" required autocomplete="off"
                            placeholder="Ex.: Brasil ou BR" value="{{ origem_digitada }}">
                 </div>
 
                 <div class="col-12 col-md-6 col-xl-3">
-                    <label for="destino" class="form-label fw-semibold">
-                        País de Destino
-                    </label>
+                    <label for="destino" class="form-label fw-semibold">Destino</label>
                     <input type="text" id="destino" name="destino" class="form-control"
                            list="listaPaises" required autocomplete="off"
                            placeholder="Ex.: Itália ou IT" value="{{ destino_digitado }}">
                 </div>
 
-                {# Sugestões: os países da Tabela Hash. Aceita o nome ou o código (ID). #}
+                {# Sugestões: os países da Tabela Hash. Aceita o nome ou o código. #}
                 <datalist id="listaPaises">
                     {% for codigo, pais in paises %}
                     <option value="{{ pais.nome }}">{{ codigo }}</option>
@@ -59,39 +81,30 @@
                 </datalist>
 
                 <div class="col-12 col-md-6 col-xl-4">
-                    <label for="criterio" class="form-label fw-semibold">
-                        Critério da rota
-                    </label>
-                    <select id="criterio" name="criterio" class="form-select" required>
-                        <option value="menor_latencia"
-                            {% if formulario.criterio == 'menor_latencia' %}selected{% endif %}>
-                            Menor latência
-                        </option>
-                        <option value="menor_custo"
-                            {% if formulario.criterio == 'menor_custo' %}selected{% endif %}>
-                            Menor custo
-                        </option>
-                    </select>
+                    <span class="form-label fw-semibold d-block">Critério da rota</span>
+                    <div class="d-flex flex-wrap gap-3 py-2">
+                        {% for valor, rotulo in [("menor_latencia", "Menor latência"), ("menor_custo", "Menor custo")] %}
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="criterio"
+                                   id="criterio_{{ valor }}" value="{{ valor }}" required
+                                   {% if formulario.criterio == valor %}checked{% endif %}>
+                            <label class="form-check-label" for="criterio_{{ valor }}">{{ rotulo }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
                 </div>
 
                 <div class="col-12 col-md-6 col-xl-2">
                     <button type="submit" class="btn btn-roxo w-100">
-                        <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>
-                        Calcular rota
+                        <i class="bi bi-signpost-split me-1" aria-hidden="true"></i>Calcular rota
                     </button>
                 </div>
 
                 <div class="col-12">
-                    <p class="small text-secondary mb-1">
-                        Digite o nome ou o código do país (ex.: Itália ou IT). O destino verifica a cobertura
-                        do seu plano (Etapa 2); origem e critério calculam a rota (Etapa 3).
-                    </p>
-                    <p class="small fw-semibold mb-1">
-                        Cada consulta calcula uma rota pelo critério escolhido.
-                    </p>
                     <p class="small text-secondary mb-0">
-                        A consulta informa quando uma localidade está indisponível
-                        ou não existe caminho.
+                        Cada consulta executa um único Dijkstra, só com o peso do critério
+                        escolhido. O destino precisa estar autorizado pelo seu plano; a rota
+                        pode passar por qualquer país da rede.
                     </p>
                 </div>
 
@@ -101,94 +114,166 @@
     </div>
 </section>
 
-<!-- RESULTADO DA COBERTURA (Etapa 2: cliente pela Árvore B × destino pela Tabela Hash) -->
-{% if resposta %}
-    {% if resposta.coberto %}
-    <div class="alert alert-success d-flex align-items-center gap-2" role="status">
-        <i class="bi bi-check-circle fs-5" aria-hidden="true"></i>
-        <strong>
-            {{ resposta.destino.nome }} ({{ resposta.destino.codigo }}):
-            cobertura disponível · {{ resposta.destino.tecnologia }}
-        </strong>
-    </div>
-    {% else %}
-    <div class="alert alert-warning d-flex align-items-center gap-2" role="alert">
-        <i class="bi bi-exclamation-triangle fs-5" aria-hidden="true"></i>
-        {{ resposta.mensagem }}
-    </div>
-    {% endif %}
+{% if r %}
+<div id="resultado">
 
-    {% if resposta.planos_compativeis %}
-    <section class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-3 p-lg-4">
-            <h2 class="h5 fw-bold mb-3">
-                <span class="cliente-marcador bg-success"></span>
-                Planos compatíveis com {{ resposta.destino.nome }}
-            </h2>
-            <ul class="list-group list-group-flush mb-0">
-                {% for plano in resposta.planos_compativeis %}
-                <li class="list-group-item px-0">
-                    <strong>{{ plano.nome }}</strong> — {{ plano.dados_gb }} GB, {{ plano.validade_dias }} dias
-                    {% if plano.categoria == 'Basic' %}
-                    <small class="d-block text-secondary">
-                        {{ resposta.destino.nome }} deverá ser um dos 3 países escolhidos.
-                    </small>
-                    {% endif %}
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
-    </section>
-    {% endif %}
+<!-- MENSAGEM DA SITUAÇÃO (B-07) -->
+{% set cadastro = mensagens_cadastro.get(r.situacao) %}
+{% if cadastro %}
+{% set cor = cadastro[0] %}
+<div class="alert alert-{{ cor }} d-flex align-items-start gap-2" role="alert">
+    <i class="bi {{ icones[cor] }} fs-5" aria-hidden="true"></i>
+    <div>
+        <strong>{{ cadastro[1] }}</strong>
+        {% if cor == 'warning' %}
+        <div class="small">{{ r.mensagem }}</div>
+        {% if r.destino %}
+        <a href="{{ url_for('cliente_contratar', cliente_id=cliente.id, destino=r.destino.nome) }}"
+           class="alert-link small">Ver planos que cobrem {{ r.destino.nome }}</a>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% elif r.situacao_rota and r.situacao_rota != 'ok' %}
+{% set cor = cores_rota.get(r.situacao_rota, 'warning') %}
+<div class="alert alert-{{ cor }} d-flex align-items-start gap-2" role="{{ 'status' if cor == 'info' else 'alert' }}">
+    <i class="bi {{ icones[cor] }} fs-5" aria-hidden="true"></i>
+    <strong>{{ r.mensagem_rota }}</strong>
+</div>
+{% elif not r.coberto %}
+<div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
+    <strong>{{ r.mensagem }}</strong>
+</div>
 {% endif %}
 
-<!-- ROTA (Etapa 3: simulada) -->
-{% if rota %}
+{% if r.destino %}
+{% set rota = r.rota %}
 <section class="card border-0 shadow-sm mb-4">
     <div class="card-body p-3 p-lg-4">
 
         <h2 class="h5 fw-bold d-flex flex-wrap align-items-center gap-2 mb-3">
             <span class="cliente-marcador bg-roxo"></span>
             Resultado da consulta
-            <span class="badge rounded-pill badge-roxo">{{ rota.criterio }}</span>
+            {% if rota %}
+            <span class="badge rounded-pill badge-roxo">Critério: {{ criterios.get(rota.criterio, rota.criterio) | lower }}</span>
+            {% endif %}
         </h2>
 
-        <div class="row g-3 align-items-center">
-
-            <div class="col-12 col-xl-7">
-                <div class="bg-primary-subtle text-primary-emphasis rounded-3 p-3 fs-4 fw-bold text-break">
-                    {% for codigo in rota.caminho %}{{ nomes.get(codigo, codigo) }}{% if not loop.last %} → {% endif %}{% endfor %}
+        <!-- B-06: autorização do plano e rota na rede, separadas -->
+        <div class="row row-cols-1 row-cols-md-2 g-3 mb-3">
+            <div class="col">
+                {% if r.autorizado %}
+                <div class="rounded-3 p-3 h-100 bg-success-subtle text-success-emphasis">
+                    <div class="small">Destino autorizado pelo plano</div>
+                    <strong>Sim · {{ r.pacote.nome }} cobre {{ r.destino.nome }}</strong>
                 </div>
-            </div>
-
-            <div class="col-6 col-xl-2 border-start ps-3">
-                <span class="small text-secondary">Latência total</span>
-                <div class="fs-4 fw-bold">{{ rota.latencia_total_ms }} ms</div>
-            </div>
-
-            <div class="col-6 col-xl-3 border-start ps-3">
-                <span class="small text-secondary">Custo operacional total</span>
-
-                <!-- ATENÇÃO! TEM QUE ALTERAR PARA A MEDIDA CORRETA (campo custo_total_usd)! -->
-                <div class="fs-4 fw-bold">
-                    {{ "%.2f" | format(rota.custo_total_usd) | replace('.', ',') }} UC
+                {% else %}
+                <div class="rounded-3 p-3 h-100 bg-warning-subtle text-warning-emphasis">
+                    <div class="small">Destino autorizado pelo plano</div>
+                    <strong>Não</strong> · {{ r.mensagem }}
                 </div>
+                {% endif %}
             </div>
-
+            <div class="col">
+                {% if r.rota_disponivel %}
+                <div class="rounded-3 p-3 h-100 bg-success-subtle text-success-emphasis">
+                    <div class="small">Rota disponível na rede</div>
+                    <strong>Sim · {{ rota.saltos }} {{ 'salto' if rota.saltos == 1 else 'saltos' }}</strong>
+                </div>
+                {% elif r.situacao_rota %}
+                {% set cor_quadro = cores_rota.get(r.situacao_rota, 'warning') %}
+                <div class="rounded-3 p-3 h-100 bg-{{ cor_quadro }}-subtle text-{{ cor_quadro }}-emphasis">
+                    <div class="small">Rota disponível na rede</div>
+                    <strong>Não</strong> · {{ r.mensagem_rota }}
+                </div>
+                {% else %}
+                <div class="rounded-3 p-3 h-100 bg-body-tertiary text-secondary">
+                    <div class="small">Rota disponível na rede</div>
+                    <strong>Não calculada</strong> · o destino precisa estar autorizado pelo plano.
+                </div>
+                {% endif %}
+            </div>
         </div>
 
-        <p class="small text-secondary mt-3 mb-0">
-            Latência e custo simulados. A rota foi otimizada apenas pelo
-            critério selecionado.
+        {% if rota and rota.saltos > 0 %}
+        {% set por_custo = rota.criterio == 'menor_custo' %}
+
+        <span class="small text-secondary">Rota de menor {{ 'custo' if por_custo else 'latência' }}</span>
+        <div class="bg-primary-subtle text-primary-emphasis rounded-3 p-3 fs-5 fw-bold text-break mb-3">
+            {% for codigo in rota.caminho %}{{ rota.nomes.get(codigo, codigo) }}{% if not loop.last %} → {% endif %}{% endfor %}
+        </div>
+
+        <!-- Os dois totais da MESMA rota; o otimizado tem a marca -->
+        <div class="row g-3 mb-2">
+            <div class="col-12 col-md-6">
+                <div class="border rounded-3 p-3 h-100 {{ 'border-roxo' if por_custo else '' }}">
+                    <span class="small text-secondary">Custo operacional total</span>
+                    {% if por_custo %}<span class="badge badge-roxo ms-1"><i class="bi bi-check2 me-1" aria-hidden="true"></i>otimizado</span>{% endif %}
+                    <div class="fs-3 fw-bold">{{ uc(rota.custo_total_uc) }}</div>
+                </div>
+            </div>
+            <div class="col-12 col-md-6">
+                <div class="border rounded-3 p-3 h-100 {{ '' if por_custo else 'border-roxo' }}">
+                    <span class="small text-secondary">Latência total</span>
+                    {% if not por_custo %}<span class="badge badge-roxo ms-1"><i class="bi bi-check2 me-1" aria-hidden="true"></i>otimizado</span>{% endif %}
+                    <div class="fs-3 fw-bold">{{ rota.latencia_total_ms }} ms</div>
+                </div>
+            </div>
+        </div>
+        <p class="small text-secondary mb-3">
+            Otimizado somente pelo {{ 'custo' if por_custo else 'latência' }}.
+            {{ 'A latência' if por_custo else 'O custo' }} é a soma da mesma rota.
         </p>
+
+        <div class="table-responsive mb-0">
+            <table class="table table-sm align-middle mb-0" aria-label="Trechos da rota">
+                <thead class="table-primary">
+                    <tr>
+                        <th scope="col">Trecho</th>
+                        <th scope="col" class="text-end">Latência</th>
+                        <th scope="col" class="text-end">Custo</th>
+                        <th scope="col" class="text-end">Acumulado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in rota.trechos %}
+                    <tr>
+                        <td>{{ t.origem }} → {{ t.destino }}</td>
+                        <td class="text-end">{{ t.latencia_ms }} ms</td>
+                        <td class="text-end">{{ uc(t.custo_uc) }}</td>
+                        <td class="text-end text-nowrap">{{ t.latencia_acumulada_ms }} ms · {{ uc(t.custo_acumulado_uc) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        {% if registro %}
+        <p class="small text-secondary mt-3 mb-0">
+            <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+            Consulta registrada no histórico em {{ registro.data | data_br }} {{ registro.data[11:16] }}.
+            Recarregar a página não cria um novo registro.
+        </p>
+        {% endif %}
 
     </div>
 </section>
-{% elif resposta and resposta.coberto %}
-<div class="alert alert-light border d-flex align-items-center gap-2" role="status">
-    <i class="bi bi-hourglass-split fs-5 text-roxo" aria-hidden="true"></i>
-    O cálculo da rota será implementado na Etapa 3. Por enquanto, só existe a rota
-    simulada de Brasil (BR) para Itália (IT).
+
+{% if r.imagem and rota and rota.saltos > 0 %}
+<section class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-3 p-lg-4">
+        <h2 class="h5 fw-bold mb-3">
+            <span class="cliente-marcador bg-roxo"></span>
+            Rota no grafo · rótulos em {{ 'UC' if rota.criterio == 'menor_custo' else 'ms' }}
+        </h2>
+        {{ desenhar_grafo(r.imagem) }}
+    </div>
+</section>
+{% endif %}
+{% endif %}
+
 </div>
 {% endif %}
 
@@ -202,39 +287,35 @@
             <span class="badge rounded-pill badge-roxo">{{ total }} consultas</span>
         </h2>
         <p class="text-secondary mb-3">
-            Suas consultas anteriores, da mais recente para a mais antiga.
+            Consultas com rota encontrada, da mais recente para a mais antiga.
         </p>
 
         <div class="table-responsive">
-            <table class="table table-hover align-middle text-nowrap mb-0">
+            <table class="table table-hover align-middle text-nowrap mb-0" aria-label="Histórico de consultas">
                 <thead class="table-primary">
                     <tr>
-                        <th>Origem</th>
-                        <th>Destino</th>
-                        <th>Critério</th>
-                        <th>Rota</th>
-                        <th class="text-end">Latência total</th>
-                        <th class="text-end">Custo total</th>
+                        <th scope="col">Data</th>
+                        <th scope="col">Critério</th>
+                        <th scope="col">Rota</th>
+                        <th scope="col" class="text-end">Latência</th>
+                        <th scope="col" class="text-end">Custo</th>
                     </tr>
                 </thead>
 
                 <tbody>
-                    {% for registro in registros %}
-                    <tr>
-                        <td>{{ registro.origem_nome }} ({{ registro.origem }})</td>
-                        <td>{{ registro.destino_nome }} ({{ registro.destino }})</td>
-                        <td>{{ registro.criterio }}</td>
-                        <td>{{ registro.caminho | join(' → ') }}</td>
-                        <td class="text-end fw-bold">{{ registro.latencia_total_ms }} ms</td>
-                        <td class="text-end fw-bold">
-                            {{ "%.2f" | format(registro.custo_total_usd) | replace('.', ',') }} UC
-                        </td>
+                    {% for item in registros %}
+                    <tr class="{{ 'table-active fw-semibold' if registro and item.id == registro.id else '' }}">
+                        <td>{{ item.data | data_br }} {{ item.data[11:16] }}</td>
+                        <td>{{ criterios.get(item.criterio, item.criterio) }}</td>
+                        <td>{{ item.caminho | join(' → ') }}</td>
+                        <td class="text-end">{{ item.latencia_total_ms }} ms</td>
+                        <td class="text-end">{{ uc(item.custo_total_uc) if item.custo_total_uc is defined else '—' }}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" class="text-center text-secondary py-5">
+                        <td colspan="5" class="text-center text-secondary py-5">
                             Nenhuma consulta registrada.
-                            Faça sua primeira consulta de conectividade.
+                            Calcule sua primeira rota.
                         </td>
                     </tr>
                     {% endfor %}
@@ -297,17 +378,5 @@
         </div>
     </div>
 </section>
-
-<p class="small text-secondary mt-3">
-    Latências e custos simulados para fins acadêmicos.
-</p>
-
-{{ aviso_simulacao(
-    "modalSimulacao",
-    "Dados simulados",
-    "As rotas, latências e custos mostrados nesta página são meramente simulações, criadas para mostrar como a consulta vai funcionar. O cálculo real da rota, com o grafo e o algoritmo de Dijkstra, será implementado apenas na Etapa 3.",
-    3,
-    "roxo"
-) }}
 
 {% endblock %}
