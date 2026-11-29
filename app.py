@@ -6,14 +6,7 @@ from arquivos.persistencia_paises import carregar_paises
 # Erro dos índices de clientes (Árvores B), tratado para todas as rotas.
 from servicos.clientes import ErroIndices
 
-# ATENÇÃO!!!
-# Bruno, hoje o Grafo e o carregar_rede vêm do substituto
-# temporário em dados_site/dados_etapa03.py (mesma interface das seções 4.4 e 4.5).
-# Por favor, lembre de trocar pelas linhas abaixo quando 
-# Guilherme entregar a estrutura:
-#   from estruturas.grafo import Grafo
-#   from arquivos.persistencia_rede import carregar_rede
-# Obs: lembre de excluir do código comentários que não são importantes
+# Dependência temporária até a integração da implementação definitiva do Grafo.
 from dados_site.dados_etapa03 import GrafoDemonstrativo as Grafo, carregar_rede
 from servicos.rede import codigos_paises
 
@@ -23,12 +16,6 @@ app.secret_key = "dgb-sim-chave-de-desenvolvimento"
 # Carrega os registros persistidos na estrutura em memória.
 tabela_paises = carregar_paises()
 
-# Grafo da rede internacional (Etapa 3): vértices vêm da Tabela Hash e as
-# conexões do rede.json. Erro na rede não derruba as Etapas 1 e 2 (D-04).
-# ATENÇÃO!!!!
-# Bruno, esse trecho foi acrescentado por mim
-# Por favor, revise. 
-# Obs: lembre de excluir do código comentários que não são importantes
 grafo_rede = Grafo()
 try:
     grafo_rede.carregar(carregar_rede()["conexoes"], codigos_paises(tabela_paises))

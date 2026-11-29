@@ -12,28 +12,19 @@ Rotas (5):
 
 from flask import render_template, request, redirect, url_for, flash
 
-# Bruno, eu inclui esse import.
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
 from app import app, tabela_paises, grafo_rede, paginar
 
 from arquivos.persistencia_pacotes import carregar_pacotes
-# Bruno, eu inclui esse import.
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
+
 from arquivos.persistencia_historico import carregar_historico, registrar_consulta, buscar_consulta
 
 from servicos.paises import resolver_pais, nome_do_pais, paises_agrupados_por_regiao
-# Bruno, eu inclui esse import (substitui rota_demonstrativa).
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
+
 from servicos.conectividade import consultar_cobertura_cliente, consultar_conectividade
-# Bruno, eu inclui esse import.
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
+
 from servicos.rede import CRITERIOS
 from servicos.planos import plano_vigente, sugestoes_upgrade
-from servicos.clientes import  buscar_cliente_por_id, MENSAGEM_INATIVO, processar_contratacao
+from servicos.clientes import buscar_cliente_por_id, MENSAGEM_INATIVO, processar_contratacao
 
 # =====================================
 # ACESSO À ÁREA DO CLIENTE
@@ -258,11 +249,6 @@ def minha_conectividade(cliente_id):
           com os mesmos dados (pesos fixos, B-03) para exibir trechos e
           desenho; nada é gravado no GET, então F5 não duplica.
     """
-    # ATENÇÃO!!
-    # Bruno, essa rota foi reescrita para as telas funcionarem antes da entrega
-    # da estrutura (PRG, validação do critério e consultar_conectividade).
-    # Por favor, revise e corrija o que for preciso.
-    # Obs: lembre de excluir do código comentários que não são importantes
 
     cliente, bloqueio = cliente_liberado(cliente_id)
     if bloqueio:

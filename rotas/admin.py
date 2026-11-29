@@ -25,10 +25,6 @@ Rotas (18):
 
 from flask import render_template, request, redirect, url_for, flash
 
-# ATENÇÃO!!! 
-# Bruno,  eu inclui esse import.
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
 from app import app, tabela_paises, grafo_rede, paginar
 
 from arquivos.persistencia_paises import salvar_paises
@@ -36,16 +32,8 @@ from arquivos.persistencia_pacotes import carregar_pacotes
 
 from servicos.paises import resolver_pais, nome_do_pais, paises_agrupados_por_regiao
 
-# ATENÇÃO!!!
-# Bruno,  eu inclui esse import (substitui consultar_cobertura_cliente e rota_demonstrativa).
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
 from servicos.conectividade import consultar_conectividade
 
-# ATENÇÃO!!! 
-# Bruno,  eu inclui esse import.
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
 from servicos.rede import executar_busca, sincronizar_grafo
 from servicos.planos import plano_vigente, pacote_escolhido_pelo_admin, paises_abrangidos
 from servicos.clientes import (
@@ -64,11 +52,7 @@ from servicos.clientes import (
     associar_pacote
 )
 
-#ATENÇÃO!!!!
-# Bruno, eu inclui esse import.
-# Quando o Integrante 1 entregar o desenho, trocar pela linha abaixo:
-#   from servicos.desenho_rede import desenhar
-# Obs: lembre de excluir do código comentários que não são importantes
+# Dependência temporária até a integração do desenho definitivo da rede.
 from dados_site.dados_etapa03 import desenhar
 
 
@@ -88,10 +72,7 @@ def admin():
         total_paises=tabela_paises.tam(),
         arvore=resumo_arvore_b(),
         metricas=tabela_paises.metricas(),
-        # ATENÇÃO!!
-        # Bruno, eu inclui esse código. 
-        # Por favor, revise e corrija o que for preciso.
-        # Obs: lembre de excluir do código comentários que não são importantes
+
         grafo=grafo_rede.estatisticas()
     )
 
@@ -206,10 +187,6 @@ def admin_cadastrar_pais():
             tabela_paises.inserir(codigo, nome, regiao, operadora, tecnologia)
             salvar_paises(tabela_paises)
             
-            # ATENÇÃO!!
-            # Bruno, eu inclui esse código. 
-            # Por favor, revise e corrija o que for preciso.
-            # Obs: lembre de excluir do código comentários que não são importantes
             sincronizar_grafo(grafo_rede, tabela_paises)
             flash("Cadastro realizado com sucesso!", "sucesso")
 
@@ -300,11 +277,6 @@ def admin_excluir_pais(codigo):
         tabela_paises.remover(codigo)
         salvar_paises(tabela_paises)
 
-        # ATENÇÃO!!
-        # Bruno, eu inclui esse código (D-03: as conexões do país excluído
-        # passam a ser ignoradas, com aviso nas telas da rede).
-        # Por favor, revise e corrija o que for preciso.
-        # Obs: lembre de excluir do código comentários que não são importantes
         sincronizar_grafo(grafo_rede, tabela_paises)
         flash("País excluido com sucesso!", "sucesso")
     except ValueError as erro:
@@ -656,10 +628,6 @@ def admin_consulta():
     Cliente padrão 3 (D-16): plano Europa Plus vigente, rota BR -> IT.
     """
 
-    # ATENÇÃO!!
-    # Bruno, eu inclui esse código. 
-    # Por favor, revise e corrija o que for preciso.
-    # Obs: lembre de excluir do código comentários que não são importantes
     formulario = {
         "cliente": request.args.get("cliente", "3").strip(),
         # Origem e destino aceitam o nome ou o código do país (ex.: Itália ou IT)
@@ -699,20 +667,14 @@ def admin_rede():
     instrumentação.
     """
     formulario = {
-        # ATENÇÃO!!
-        # Bruno, eu alterei esse formulário: algoritmo padrão "bfs" e sem "criterio"
-        # (o custo fica só na área do cliente, D-08).
-        # Obs: lembre de excluir do código comentários que não são importantes
+
         "algoritmo": request.args.get("algoritmo", "bfs"),
         "origem": request.args.get("origem", "BR"),
         "destino": request.args.get("destino", "IT")
     }
 
     execucao = None
-    # ATENÇÃO!!
-    # Bruno, eu inclui esse código. 
-    # Por favor, revise e corrija o que for preciso.
-    # Obs: lembre de excluir do código comentários que não são importantes
+
     if "algoritmo" in request.args:
         execucao = executar_busca(
             grafo_rede,
@@ -727,23 +689,12 @@ def admin_rede():
         paises=sorted(tabela_paises.listar(), key=lambda item: item[1]["nome"]),
         formulario=formulario,
         execucao=execucao,    
-        # ATENÇÃO!!
-        # Bruno, eu inclui esse código. 
-        # Por favor, revise e corrija o que for preciso.
-        # Obs: lembre de excluir do código comentários que não são importantes
+
         aviso_ignoradas=grafo_rede.conexoes_ignoradas,
         erro_rede=grafo_rede.erro
     )
 
 
-# =====================================
-# GRAFO
-# =====================================
-
-# ATENÇÃO!!! 
-# Bruno,  eu inclui esse código.
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
 @app.route("/admin/grafo")
 def admin_grafo():
     """

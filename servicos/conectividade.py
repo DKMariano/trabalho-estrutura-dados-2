@@ -1,4 +1,3 @@
-
 """
 DGB SIM — Serviço de conectividade.
 
@@ -184,16 +183,6 @@ def consultar_cobertura_cliente(identificador, destino, tabela_paises, pacotes):
 
     return encerrar("sem_cobertura", mensagem, sucesso=True)
 
-
-# =====================================================================
-# ETAPA 3 — CONSULTA INTEGRADA COMPLETA (Árvore B → Hash → pacote → Grafo)
-# =====================================================================
-
-
-# ATENÇÃO!!
-# Bruno, esse dicionário e função foram criadas para as telas funcionarem antes
-# da entrega da estrutura. Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
 
 NOMES_CRITERIOS = {"menor_latencia": "latência", "menor_custo": "custo"}
 

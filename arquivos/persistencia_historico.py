@@ -17,29 +17,6 @@ from datetime import datetime
 CAMINHO_HISTORICO = Path(__file__).resolve().parent / "historico.json"
 
 
-# ATENÇÃO!!
-# Bruno, este arquivo foi adaptado ao novo contrato do histórico (seção 4.9).
-#
-# Funções ALTERADAS:
-#   - carregar_historico(caminho=None): ganhou o parâmetro "caminho", para os
-#     testes usarem uma cópia temporária (sem ele, usa o historico.json real).
-#   - registrar_consulta(cliente_id, rota, caminho=None): agora recebe a rota
-#     calculada pelo Grafo (formato 4.5.2, com a chave "nomes") e grava os
-#     campos novos: saltos e custo_total_uc. Saíram custo_total_usd e demonstrativo.
-#
-# Função INCLUÍDA:
-#   - buscar_consulta(registro_id, cliente_id, caminho=None): devolve o registro
-#     só se ele for do cliente; é usada para exibir a consulta depois do PRG.
-#
-# HISTÓRICO APAGADO: os 37 registros antigos do arquivos/historico.json foram
-# apagados, como pede a D-09 (eram fictícios: passavam por FR e usavam USD;
-# continuam acessíveis no histórico do git). O arquivo agora tem só consultas
-# no formato novo, gravadas pela Minha conectividade nos testes de validação.
-#
-# Por favor, revise e corrija o que for preciso.
-# Obs: lembre de excluir do código comentários que não são importantes
-
-
 def carregar_historico(caminho=None):
     """Lista de registros; lista vazia se o arquivo não existir."""
     caminho = Path(caminho) if caminho else CAMINHO_HISTORICO
