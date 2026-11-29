@@ -118,6 +118,28 @@ class TesteRedeIntegracao(unittest.TestCase):
         )
         self.assertEqual(antes + 1, depois)
 
+    def test_validacao_do_servico_nao_conta_como_falha_do_grafo(self):
+        """Verifica se uma entrada barrada pelo serviço não conta como falha do Grafo."""
+        falhas_antes = sum(
+            item["falhas"]
+            for item in grafo_rede.metricas()["algoritmos"]
+        )
+
+        resposta = self.cliente.get(
+            "/admin/rede?algoritmo=bfs&origem=XX"
+        )
+
+        falhas_depois = sum(
+            item["falhas"]
+            for item in grafo_rede.metricas()["algoritmos"]
+        )
+        self.assertEqual(200, resposta.status_code)
+        self.assertIn(
+            "País não cadastrado",
+            resposta.get_data(as_text=True),
+        )
+        self.assertEqual(falhas_antes, falhas_depois)
+
     # ------------------------------------------------------------------
     # Consulta integrada: cliente, cobertura e rota de menor latência
     # ------------------------------------------------------------------
