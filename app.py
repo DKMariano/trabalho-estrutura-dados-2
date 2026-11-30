@@ -6,8 +6,9 @@ from arquivos.persistencia_paises import carregar_paises
 # Erro dos índices de clientes (Árvores B), tratado para todas as rotas.
 from servicos.clientes import ErroIndices
 
-# Dependência temporária até a integração da implementação definitiva do Grafo.
-from dados_site.dados_etapa03 import GrafoDemonstrativo as Grafo, carregar_rede
+# Grafo da rede internacional e leitura do rede.json (Etapa 3).
+from estruturas.grafo import Grafo
+from arquivos.persistencia_rede import carregar_rede
 from servicos.rede import codigos_paises
 
 app = Flask(__name__)

@@ -10,16 +10,10 @@ Regras de uso do Grafo pelas telas (Planejamento, seção 4.7):
 
 O serviço não executa algoritmo nenhum: só valida, chama a classe Grafo e
 prepara o resultado para a tela (mensagem, nomes dos países e desenho).
-
-Decisão de instrumentação: entradas rejeitadas por este serviço não contam
-como falhas do Grafo, porque nenhum algoritmo chegou a ser executado. O
-contador "Falhas" registra somente chamadas de BFS, DFS ou Dijkstra que
-entraram no Grafo e terminaram com erro. Portanto, é válido que permaneça em
-zero quando todas as entradas inválidas forem barradas antes da execução.
 """
 
-# Dependência temporária até a integração do desenho definitivo da rede.
-from dados_site.dados_etapa03 import desenhar
+# Desenho da rede em PNG (data URI), usado nas telas do Grafo e das rotas.
+from servicos.desenho_rede import desenhar
 
 
 ALGORITMOS = ("bfs", "dfs", "dijkstra")

@@ -52,8 +52,8 @@ from servicos.clientes import (
     associar_pacote
 )
 
-# Dependência temporária até a integração do desenho definitivo da rede.
-from dados_site.dados_etapa03 import desenhar
+# Desenho da rede em PNG (data URI) para a página Grafo.
+from servicos.desenho_rede import desenhar
 
 
 # Tecnologias oferecidas nos formulários de país.
