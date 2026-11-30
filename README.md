@@ -1,7 +1,8 @@
 # DGB SIM
 
 **Etapa 01 — Tabela Hash e Aplicação Web** (entrega prevista: 20/10/2026)  
-**Etapa 02 — Árvore B e clientes** (entrega prevista: 24/11/2026) — implementada: duas Árvores B (ID e e-mail), persistência em JSON, operações cadastrais e instrumentação real.
+**Etapa 02 — Árvore B e clientes** (entrega prevista: 24/11/2026) — implementada: duas Árvores B (ID e e-mail), persistência em JSON, operações cadastrais e instrumentação real.  
+**Etapa 03 — Grafos e integração final** (entrega: 01/12/2026) — implementada: Grafo ponderado, BFS, DFS, Dijkstra, visualização, instrumentação real e diferencial com histórico.
 
 Sistema Web desenvolvido como trabalho prático da disciplina de **Estruturas de Dados II**, utilizando **Python, Flask, HTML, CSS, Bootstrap e Jinja**.
 
@@ -32,6 +33,8 @@ As estruturas de dados são o foco principal do projeto. O Flask é utilizado co
 - Bootstrap (arquivos locais em `static/bootstrap/`)
 - Jinja
 - JSON
+- igraph
+- Matplotlib
 
 ---
 
@@ -355,94 +358,288 @@ O enunciado pede, para a Etapa 02, a "primeira implementação funcional do dife
 
 ---
 
+---
+
+## Etapa 03 — Grafo e integração final
+
+Na terceira etapa, o sistema representa a rede internacional do DGB SIM como um **grafo não direcionado e ponderado**, integra as estruturas das etapas anteriores e implementa o diferencial de roteamento por menor latência ou menor custo.
+
+Os países cadastrados na Tabela Hash formam os vértices. As conexões e os pesos fixos são carregados de `arquivos/rede.json`. A versão atual possui **21 vértices** e **26 conexões**, com distância em quilômetros, latência em milissegundos e custo em unidades de custo.
+
+### Grafo (`estruturas/grafo.py`)
+
+A classe `Grafo` encapsula o objeto da biblioteca **igraph** e mantém a estrutura independente do Flask.
+
+Responsabilidades implementadas:
+
+- carregar e validar as conexões da rede;
+- criar os vértices a partir dos códigos existentes na Tabela Hash;
+- montar um grafo não direcionado;
+- ignorar, com aviso, conexões de países ausentes na Tabela Hash;
+- executar BFS, DFS e Dijkstra;
+- produzir lista de adjacência e estatísticas;
+- medir as execuções dos algoritmos;
+- manter os últimos eventos de instrumentação.
+
+A carga rejeita campos ausentes, distância, latência ou custo não positivos, laços e pares duplicados em qualquer ordem.
+
+### BFS e DFS
+
+A busca em largura e a busca em profundidade são executadas pelo **igraph**.
+
+A BFS devolve:
+
+- ordem de visita;
+- níveis;
+- predecessores;
+- arestas percorridas;
+- total de vértices visitados.
+
+A DFS devolve:
+
+- ordem de visita;
+- predecessores;
+- arestas percorridas;
+- total de vértices visitados.
+
+Na interface, BFS e DFS são apresentadas como **ordens de visita**, e não como rotas entre origem e destino.
+
+### Dijkstra
+
+O método `menor_caminho()` executa Dijkstra com um dos critérios:
+
+- `menor_latencia`, usando `latencia_ms`;
+- `menor_custo`, usando `custo_uc`.
+
+O retorno inclui caminho, saltos, trechos, distância total, latência total e custo total. O peso em ponto flutuante é usado pelo igraph somente para a otimização; os totais são somados a partir das conexões originais, com `Decimal` para o custo.
+
+Resultados de referência:
+
+- `BR → IT`, por menor latência: **145 ms**;
+- `CN → GB`, por menor latência: **172 ms** e **45,69 UC**;
+- `CN → GB`, por menor custo: **37,81 UC** e **178 ms**.
+
+### Persistência da rede (`arquivos/persistencia_rede.py`)
+
+A função `carregar_rede()` lê `arquivos/rede.json` com `parse_float=Decimal` e devolve o conteúdo completo. A rede é somente carregada; as conexões não são alteradas pelas telas.
+
+Os vértices não são gravados em `rede.json`. Eles continuam vindo da Tabela Hash, que é a fonte dos países atendidos.
+
+### Serviço da rede (`servicos/rede.py`)
+
+O serviço mantém as regras do Grafo fora das rotas Flask.
+
+Principais operações:
+
+- `codigos_paises()`: obtém os códigos cadastrados na Tabela Hash;
+- `executar_busca()`: valida e executa BFS, DFS ou Dijkstra na página Rede;
+- `calcular_rota()`: valida origem, destino e critério, calcula a rota e acrescenta os nomes dos países;
+- `sincronizar_grafo()`: remonta os vértices quando a Tabela Hash muda.
+
+As validações distinguem país inexistente na Tabela Hash, país fora do Grafo, rede indisponível, critério inválido e ausência de caminho.
+
+### Sincronização Tabela Hash × Grafo
+
+O Grafo é criado no início da aplicação com os códigos da Tabela Hash. Depois do cadastro ou da exclusão de um país, `sincronizar_grafo()` atualiza os vértices:
+
+- país cadastrado: passa a existir como vértice e pode ficar isolado;
+- país excluído: deixa de ser vértice e suas conexões são ignoradas com aviso;
+- país editado: nome, operadora ou tecnologia mudam, mas as conexões e os pesos permanecem iguais.
+
+### Integração Árvore B × Tabela Hash × Grafo
+
+A consulta integrada segue esta ordem:
+
+```text
+Cliente
+   ↓
+Árvore B
+   ↓
+Tabela Hash
+   ↓
+Pacote e cobertura
+   ↓
+Grafo
+   ↓
+Dijkstra
+   ↓
+Rota
+```
+
+A Árvore B localiza o cliente. A Tabela Hash valida e recupera o país. As regras do pacote verificam vigência e autorização do destino. Somente depois dessas validações o Grafo executa Dijkstra.
+
+Se o cliente estiver inativo, sem plano vigente ou sem cobertura para o destino, a rota não é calculada.
+
+### Visualização (`servicos/desenho_rede.py`)
+
+O desenho usa **igraph + Matplotlib**, com posições fixas definidas em `dados_site/posicoes_rede.py`.
+
+A imagem é gerada em memória como PNG e devolvida em data URI. A visualização permite destacar origem, destino, vértices, arestas percorridas e pesos de latência ou custo.
+
+O componente `templates/admin/_grafo.html` exibe a imagem, a legenda, conexões ignoradas e mensagens de rede indisponível nas telas da Etapa 3.
+
+### Telas da Etapa 03
+
+- **Rede (`/admin/rede`):** executa BFS, DFS e Dijkstra por menor latência;
+- **Grafo (`/admin/grafo`):** mostra estatísticas, desenho completo, lista de adjacência, instrumentação e últimas execuções;
+- **Consulta integrada (`/admin/consulta`):** demonstra Árvore B → Tabela Hash → pacote → Grafo → Dijkstra;
+- **Minha conectividade (`/cliente/<id>/minha-conectividade`):** oferece menor latência ou menor custo, mostra os dois totais, os trechos, o desenho e o histórico.
+
+### Instrumentação
+
+A instrumentação do Grafo usa `time.perf_counter_ns()` e mantém, por algoritmo:
+
+- quantidade de execuções;
+- sucessos;
+- falhas;
+- tempo médio em microssegundos;
+- maior tempo em microssegundos;
+- até oito eventos recentes.
+
+As métricas apresentadas são obtidas das execuções reais de BFS, DFS e Dijkstra.
+
+### Diferencial implementado — roteamento multicritério com histórico
+
+Na página Minha conectividade, o cliente escolhe **menor latência** ou **menor custo**. Cada consulta executa um único Dijkstra com o critério escolhido e apresenta, sobre a mesma rota, latência e custo totais.
+
+O pacote autoriza o destino final. Os países intermediários podem ser quaisquer vértices da rede.
+
+Consultas com rota encontrada são gravadas em `arquivos/historico.json`. A gravação usa **POST/Redirect/GET (PRG)**, evitando duplicação ao atualizar a página. Consultas sem rota, com critério inválido, sem cobertura ou com origem igual ao destino não são gravadas.
+
+### Testes automatizados
+
+A suíte atual possui **133 métodos de teste**. A Etapa 03 acrescenta testes para:
+
+- carga e validação da rede;
+- quantidade de vértices e conexões;
+- BFS e DFS sem repetição;
+- Dijkstra por latência e por custo;
+- caminho trivial e ausência de caminho;
+- totais exatos com `Decimal`;
+- sincronização com a Tabela Hash;
+- instrumentação do Grafo;
+- páginas Rede e Grafo;
+- consulta integrada;
+- Minha conectividade e PRG;
+- proteção dos JSONs reais por cópias temporárias.
+
+Execução da suíte:
+
+```bash
+python -m unittest discover -s testes -t .
+```
+
+### Roteiro de demonstração
+
+1. Executar BFS, DFS e Dijkstra na página Rede.
+2. Mostrar estatísticas, desenho, adjacência e instrumentação na página Grafo.
+3. Consultar o cliente 3 de `BR` para `IT` na Consulta integrada.
+4. Mostrar um destino não autorizado pelo pacote.
+5. Consultar `CN → GB` por latência e por custo em Minha conectividade.
+6. Mostrar o histórico e atualizar a página sem duplicar o registro.
+7. Cadastrar um país e mostrar o vértice isolado; excluir e mostrar as conexões ignoradas.
+8. Executar a suíte de testes e reiniciar o servidor para demonstrar a persistência.
+
+### Decisões de implementação
+
+- O Grafo usa `igraph`; o desenho usa `igraph` e `Matplotlib`.
+- A rede é não direcionada e possui pesos fixos.
+- Os vértices vêm da Tabela Hash; as arestas vêm de `rede.json`.
+- A página administrativa usa Dijkstra somente por menor latência.
+- A escolha entre latência e custo fica na área do cliente.
+- BFS e DFS são ordens de visita, não rotas.
+- O histórico grava somente consultas com rota encontrada.
+- As etapas 1 e 2 foram preservadas e continuam integradas.
+
+### Limitações e decisões relevantes
+
+- A rede usa dados acadêmicos fixos de distância, latência e custo.
+- A área administrativa e a área do cliente continuam demonstrativas, sem sessão nem controle real de acesso.
+- A aplicação pressupõe uso acadêmico com um operador; gravações simultâneas não são sincronizadas.
+- A disponibilidade do Grafo depende da leitura válida de `rede.json` e das bibliotecas registradas em `requirements.txt`.
+
+
+---
+
 ## Estrutura atual do projeto
 
 ```text
 trabalho-estrutura-dados-2/
 │
-├── app.py                        cria o app, carrega a Tabela Hash e liga as rotas
+├── app.py                        cria o app, carrega as estruturas e liga as rotas
 ├── README.md
+├── requirements.txt
 ├── LICENSE
 ├── .gitignore
 │
 ├── estruturas/
-│   ├── tabela_hash.py            Etapa 01 (inalterada)
-│   └── arvore_b.py               Etapa 02: Árvore B (t = 3)
+│   ├── tabela_hash.py            Etapa 01: países e instrumentação
+│   ├── arvore_b.py               Etapa 02: Árvore B (t = 3)
+│   └── grafo.py                  Etapa 03: BFS, DFS, Dijkstra e métricas
 │
 ├── arquivos/
 │   ├── persistencia_paises.py
 │   ├── persistencia_pacotes.py
+│   ├── persistencia_clientes.py
 │   ├── persistencia_historico.py
-│   ├── persistencia_clientes.py  Etapa 02: leitura e gravação segura
-│   ├── gerar_clientes.py         Etapa 02: gerador manual da carga
+│   ├── persistencia_rede.py
+│   ├── gerar_clientes.py
 │   ├── paises.json
 │   ├── pacotes.json
-│   ├── clientes.json             1.001 clientes (lista; posição = índice)
-│   ├── controle_ids.json         contador e histórico de IDs
-│   └── historico.json            consultas demonstrativas (Etapa 03)
+│   ├── clientes.json
+│   ├── controle_ids.json
+│   ├── historico.json
+│   └── rede.json
 │
-├── servicos/                     regras de negócio (usam as estruturas)
-│   ├── clientes.py               backend de clientes (Árvores B + JSON), login e contratação
-│   ├── planos.py                 vigência, cobertura, regra do Basic e pacote do admin
-│   ├── paises.py                 país digitado pelo nome ou pelo código (Tabela Hash)
-│   └── conectividade.py          consulta integrada Árvore B × Tabela Hash
+├── servicos/
+│   ├── clientes.py
+│   ├── planos.py
+│   ├── paises.py
+│   ├── conectividade.py
+│   ├── rede.py
+│   └── desenho_rede.py
 │
-├── rotas/                        rotas Flask (@app.route), separadas por área
-│   ├── publicas.py               início, cobertura, planos, login, compra e criar conta
-│   ├── cliente.py                área do cliente (/cliente/<id>/...)
-│   └── admin.py                  painel administrativo (/admin/...)
+├── rotas/
+│   ├── publicas.py
+│   ├── cliente.py
+│   └── admin.py
 │
-├── dados_site/                   dados fixos de tela
-│   ├── dados_inicio.py           conteúdo da página inicial
-│   ├── credenciais_admin.py      login de demonstração do administrador
-│   └── dados_etapa03.py          dados demonstrativos da Etapa 03
+├── dados_site/
+│   ├── credenciais_admin.py
+│   ├── dados_inicio.py
+│   └── posicoes_rede.py
 │
-├── testes/                       72 testes (unittest)
-│   ├── apoio.py
-│   ├── teste_arvore_b.py
-│   ├── teste_persistencia_clientes.py
-│   ├── teste_clientes.py
-│   └── teste_integracao.py
+├── templates/
+├── static/
+│   ├── bootstrap/
+│   ├── css/
+│   ├── js/
+│   └── imagens/
 │
-├── documentos/                   enunciado, diferencial e slides da Etapa 01
-├── static/                       bootstrap/, css/, js/, img/
-└── templates/                    páginas públicas, admin/ e cliente/
+└── testes/
+    ├── apoio.py
+    ├── teste_arvore_b.py
+    ├── teste_clientes.py
+    ├── teste_grafo.py
+    ├── teste_integracao.py
+    ├── teste_persistencia_clientes.py
+    └── teste_rede_integracao.py
 ```
 
 ### Arquitetura
 
-A tela chama a rota, a rota chama o serviço, e o serviço usa a estrutura de dados e grava no arquivo.
-
 ```text
-templates/  →  rotas/  →  servicos/  →  estruturas/      +  arquivos/
-  (tela)       (Flask)    (regras)     (Tabela Hash,       (JSON)
-                                         Árvore B)
+Rotas Flask
+     ↓
+Serviços e regras de negócio
+     ↓
+Tabela Hash + Árvores B + Grafo
+     ↓
+Arquivos JSON
 ```
 
-- As rotas usam `@app.route` com os mesmos nomes de função (sem Blueprint), por isso os `url_for` dos templates não mudam.
-- Onde a rota usa a estrutura diretamente (por exemplo, `tabela_paises.buscar(codigo)` nas telas de países), a chamada fica na própria rota, para ficar visível na demonstração.
-- Um serviço só existe quando reúne regras; não há arquivos que apenas repassam chamadas para a Tabela Hash ou para a Árvore B.
-- O `app.py` importa as rotas na **última linha**, depois de criar `app` e `tabela_paises`, e as rotas importam esses dois do `app.py`. Se esse import subir para o topo, o servidor não inicia (importação circular).
+As rotas recebem e validam os dados dos formulários. Os serviços coordenam as regras de negócio. As estruturas executam as operações principais. Os arquivos JSON mantêm a persistência.
 
-A estrutura poderá sofrer alterações durante a implementação das estruturas de dados previstas nas próximas etapas.
-
----
-
-## Estrutura planejada
-
-Com a evolução do projeto, as demais estruturas de dados também ficarão separadas da camada Web. Ainda serão adicionados:
-
-```text
-estruturas/
-└── grafo.py
-
-arquivos/
-└── rede.json
-```
-
-O `grafo.py` substituirá os dados demonstrativos de `dados_site/dados_etapa03.py`, que será removido junto com o import marcado com "ATENÇÃO" em `rotas/admin.py`. As regras de rota (roteamento multicritério e histórico) ficarão em `servicos/`.
-
-Essa separação permite que o Flask funcione principalmente como interface, enquanto as operações principais são executadas pelas estruturas de dados desenvolvidas pela equipe.
 
 ---
 
@@ -462,9 +659,7 @@ Dados de cobertura
 
 ### Etapa 02 — Árvore B
 
-Gerenciamento de clientes e eSIMs com duas **Árvores B** (ID e e-mail), implementado (detalhes na seção "Etapa 02").
-
-Fluxo:
+Gerenciamento de clientes e eSIMs com duas Árvores B, uma por ID e outra por e-mail.
 
 ```text
 Cliente
@@ -478,17 +673,9 @@ Tabela Hash
 Cobertura
 ```
 
-### Etapa 03 — Grafos
+### Etapa 03 — Grafo
 
-Na etapa final, a rede internacional será representada por meio de **grafos**, permitindo analisar conexões entre localidades e calcular rotas.
-
-O sistema deverá utilizar algoritmos estudados na disciplina, incluindo:
-
-- BFS;
-- DFS;
-- Dijkstra.
-
-Fluxo geral previsto:
+Representação da rede internacional, percursos com BFS e DFS e rotas com Dijkstra.
 
 ```text
 Cliente
@@ -499,7 +686,7 @@ Destino
    ↓
 Tabela Hash
    ↓
-Pacote / conexão
+Pacote e cobertura
    ↓
 Grafo
    ↓
@@ -508,51 +695,15 @@ Dijkstra
 Rota
 ```
 
----
-
-## Diferencial proposto — roteamento multicritério com histórico
-
-**Situação:** diferencial confirmado pela professora, com entrega na Etapa 03 (Grafos). Não é uma funcionalidade operacional desta versão.
-
-### Problema e objetivo
-
-A rota de menor latência já faz parte do escopo comum do trabalho. O diferencial acrescentará a escolha por **menor custo operacional simulado** e um histórico persistente dos roteamentos realizados.
-
-### Funcionamento planejado
-
-Cada conexão do Grafo terá dois atributos não negativos: latência simulada em milissegundos e custo operacional simulado, em unidade a ser definida pela equipe.
-
-O usuário informará origem, destino e critério. Dijkstra utilizará o peso correspondente ao critério escolhido e calculará **uma rota por consulta**. O resultado apresentará a sequência de países, o critério utilizado, a latência total e o custo total desse caminho.
-
-Exibir os dois totais não significa otimização simultânea nem cálculo automático de duas alternativas. Neste projeto, “multicritério” significa disponibilizar diferentes critérios para escolha do usuário.
-
-### Integração planejada
-
-1. Localizar o cliente pelo ID na Árvore B.
-2. Verificar o país de destino na Tabela Hash e identificar o pacote associado ao cliente.
-3. Localizar origem e destino no Grafo.
-4. Aplicar Dijkstra ao atributo escolhido: latência ou custo.
-5. Apresentar a rota e os dois totais do caminho encontrado.
-6. Persistir a consulta no histórico JSON para visualização posterior.
-
-O histórico deverá guardar origem, destino, critério, rota, latência total e custo operacional total.
-
-### Condições de cálculo
-
-A implementação deverá rejeitar pesos negativos ou ausentes antes do cálculo e informar localidades indisponíveis ou inexistência de caminho. Latências e custos serão identificados como simulados.
-
-O detalhamento segue o material de proposta fornecido pela equipe. As estruturas, rotas e persistência desse diferencial ainda não estão implementadas no código analisado.
 
 ---
 
 ## Como executar o projeto
 
-Ambiente informado pela equipe: Python 3.12 e Flask 3.1. O projeto não possui arquivo de dependências com versões fixadas.
-
 ### 1. Clone o repositório
 
 ```bash
-git clone https://github.com/DKMariano/trabalho-estrutura-dados-2.git
+git clone <url-do-repositorio>
 ```
 
 ### 2. Entre na pasta do projeto
@@ -561,19 +712,25 @@ git clone https://github.com/DKMariano/trabalho-estrutura-dados-2.git
 cd trabalho-estrutura-dados-2
 ```
 
-### 3. Instale o Flask
+### 3. Instale as dependências
 
 ```bash
-pip install flask
+pip install -r requirements.txt
+```
+
+O arquivo `requirements.txt` registra:
+
+```text
+Flask==3.1.3
+igraph==0.11.8
+matplotlib==3.11.2
 ```
 
 ### 4. Execute a aplicação
 
 ```bash
-python -m flask --app app run --debug
+python app.py
 ```
-
-Ao iniciar, o backend carrega `arquivos/clientes.json` e `arquivos/controle_ids.json` e constrói as duas Árvores B. Não é necessário executar o gerador de clientes: a carga já está no projeto.
 
 ### Testes
 
@@ -581,17 +738,11 @@ Ao iniciar, o backend carrega `arquivos/clientes.json` e `arquivos/controle_ids.
 python -m unittest discover -s testes -t .
 ```
 
-Executar `python app.py` não inicia o servidor, pois o arquivo não define o ponto de entrada `if __name__ == "__main__"`.
-
 ### 5. Acesse pelo navegador
-
-Utilize o endereço exibido pelo Flask no terminal, normalmente:
 
 ```text
 http://127.0.0.1:5000
 ```
-
----
 
 ## Acesso de demonstração e rotas
 
@@ -681,6 +832,13 @@ Exemplos para abrir direto no navegador: `/admin/arvore-b?chave=1001`, `/admin/a
 
 ---
 
+### Rotas da Etapa 03
+
+- `/admin/rede`
+- `/admin/grafo`
+- `/admin/consulta`
+- `/cliente/<id>/minha-conectividade`
+
 ## Observação acadêmica
 
 Este projeto foi desenvolvido para fins acadêmicos na disciplina de **Estruturas de Dados II**.
@@ -691,52 +849,38 @@ Por esse motivo, algumas soluções relacionadas à autenticação, persistênci
 
 ---
 
+
 ## Status do projeto
 
-🚧 **Em desenvolvimento**
+### Etapa 01 — Implementada
 
-### Etapa 01 — Implementada, pendente de validação final
-
-- [x] Interface Web inicial
-- [x] Página de consulta de cobertura
-- [x] Listagem de países
-- [x] Cadastro de país
-- [x] Visualização de país
-- [x] Edição de país
-- [x] Exclusão de país
-- [x] Busca por país
-- [x] Filtro por região
-- [x] Implementação da Tabela Hash (dicionário de dicionários)
-- [x] Integração das operações com a Tabela Hash
-- [x] Persistência dos países em JSON
-- [x] Validações e mensagens de erro nos formulários
-- [x] Confirmar, no ambiente de apresentação, rotas, validações e persistência após reinício
-- [x] Instrumentação básica da estrutura (contadores e tempos no dashboard)
-- [x] Descrição inicial do diferencial e integração planejada
-- [x] Confirmar aprovação formal do diferencial com a professora
+- [x] Interface Web e consulta de cobertura
+- [x] CRUD e busca de países
+- [x] Tabela Hash integrada às operações
+- [x] Persistência em JSON
+- [x] Validações e instrumentação
 
 ### Etapa 02 — Implementada
 
-- [x] Telas da Etapa 2 (clientes, contratação, consulta integrada, Árvore B)
-- [x] Árvore B com t = 3 (busca, inserção com divisão, validação de invariantes)
-- [x] Duas Árvores B (ID e e-mail, chave → posição) usadas em todas as buscas
-- [x] `arquivos/clientes.json` com 1.001 clientes gerados automaticamente
-- [x] Persistência segura e controle de IDs sem reutilização
-- [x] Cadastro, busca, listagem, edição, inativação, exclusão física com reconstrução
-- [x] Integração cliente × país de destino (Árvore B × Tabela Hash)
-- [x] Instrumentação real, separada por árvore
-- [x] Testes automatizados (72)
+- [x] Duas Árvores B, por ID e e-mail
+- [x] Gerenciamento de clientes e eSIMs
+- [x] Persistência segura e controle de IDs
+- [x] Integração cliente × destino
+- [x] Instrumentação real das árvores
 
-### Próximas etapas
+### Etapa 03 — Implementada
 
-- [ ] Implementação do grafo
-- [ ] BFS e DFS
-- [ ] Roteamento com Dijkstra
-- [ ] Integração das estruturas
-- [ ] Implementação e entrega do diferencial (Etapa 03)
-- [ ] Documentação final
-
----
+- [x] Grafo ponderado carregado de `rede.json`
+- [x] BFS, DFS e Dijkstra com igraph
+- [x] Visualização com igraph e Matplotlib
+- [x] Página Rede
+- [x] Página Grafo e instrumentação real
+- [x] Consulta integrada das três estruturas
+- [x] Sincronização Tabela Hash × Grafo
+- [x] Menor latência e menor custo
+- [x] Histórico persistente com PRG
+- [x] Testes do Grafo e testes de integração
+- [x] Preservação das funcionalidades das Etapas 1 e 2
 
 ## Equipe
 
