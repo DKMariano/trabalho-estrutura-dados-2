@@ -12,14 +12,8 @@ O serviço não executa algoritmo nenhum: só valida, chama a classe Grafo e
 prepara o resultado para a tela (mensagem, nomes dos países e desenho).
 """
 
-## ATENÇÃO!!!!
-#  Bruno, este arquivo segue o contrato do Planejamento (ALGORITMOS, CRITERIOS,
-#  MENSAGENS da 4.13 e as funções da rede). Só o import de "desenhar" abaixo é
-#  provisório: ele vem do substituto em dados_site/dados_etapa03.py.
-
-# trocar pela linha abaixo quando Guilherme entregar o desenho:
-#   from servicos.desenho_rede import desenhar
-from dados_site.dados_etapa03 import desenhar
+# Desenho da rede em PNG (data URI), usado nas telas do Grafo e das rotas.
+from servicos.desenho_rede import desenhar
 
 
 ALGORITMOS = ("bfs", "dfs", "dijkstra")

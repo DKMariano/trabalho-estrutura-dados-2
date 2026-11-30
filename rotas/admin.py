@@ -64,12 +64,8 @@ from servicos.clientes import (
     associar_pacote
 )
 
-#ATENÇÃO!!!!
-# Bruno, eu inclui esse import.
-# Quando o Integrante 1 entregar o desenho, trocar pela linha abaixo:
-#   from servicos.desenho_rede import desenhar
-# Obs: lembre de excluir do código comentários que não são importantes
-from dados_site.dados_etapa03 import desenhar
+# Desenho da rede em PNG (data URI) para a página Grafo.
+from servicos.desenho_rede import desenhar
 
 
 # Tecnologias oferecidas nos formulários de país.

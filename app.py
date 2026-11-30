@@ -6,15 +6,9 @@ from arquivos.persistencia_paises import carregar_paises
 # Erro dos índices de clientes (Árvores B), tratado para todas as rotas.
 from servicos.clientes import ErroIndices
 
-# ATENÇÃO!!!
-# Bruno, hoje o Grafo e o carregar_rede vêm do substituto
-# temporário em dados_site/dados_etapa03.py (mesma interface das seções 4.4 e 4.5).
-# Por favor, lembre de trocar pelas linhas abaixo quando 
-# Guilherme entregar a estrutura:
-#   from estruturas.grafo import Grafo
-#   from arquivos.persistencia_rede import carregar_rede
-# Obs: lembre de excluir do código comentários que não são importantes
-from dados_site.dados_etapa03 import GrafoDemonstrativo as Grafo, carregar_rede
+# Grafo da rede internacional e leitura do rede.json (Etapa 3).
+from estruturas.grafo import Grafo
+from arquivos.persistencia_rede import carregar_rede
 from servicos.rede import codigos_paises
 
 app = Flask(__name__)

@@ -1,0 +1,33 @@
+{
+  "descricao": "Rede internacional simulada do DGB SIM (valores simulados)",
+  "simulado": true,
+  "unidades": {"latencia": "ms", "custo": "UC", "distancia": "km"},
+  "conexoes": [
+    {"origem": "BR", "destino": "UY", "distancia_km": 2280, "latencia_ms": 42, "custo_uc": 9.29},
+    {"origem": "UY", "destino": "CL", "distancia_km": 1343, "latencia_ms": 30, "custo_uc": 7.86},
+    {"origem": "BR", "destino": "CL", "distancia_km": 3014, "latencia_ms": 47, "custo_uc": 10.79},
+    {"origem": "BR", "destino": "PT", "distancia_km": 7278, "latencia_ms": 104, "custo_uc": 20.33},
+    {"origem": "CL", "destino": "PA", "distancia_km": 4810, "latencia_ms": 73, "custo_uc": 13.10},
+    {"origem": "PA", "destino": "CR", "distancia_km": 511, "latencia_ms": 23, "custo_uc": 6.19},
+    {"origem": "CR", "destino": "MX", "distancia_km": 1931, "latencia_ms": 37, "custo_uc": 8.74},
+    {"origem": "PA", "destino": "MX", "distancia_km": 2409, "latencia_ms": 43, "custo_uc": 9.47},
+    {"origem": "MX", "destino": "CA", "distancia_km": 3603, "latencia_ms": 54, "custo_uc": 11.67},
+    {"origem": "CA", "destino": "GB", "distancia_km": 5361, "latencia_ms": 80, "custo_uc": 17.43},
+    {"origem": "PT", "destino": "ES", "distancia_km": 503, "latencia_ms": 15, "custo_uc": 6.98},
+    {"origem": "PT", "destino": "GB", "distancia_km": 1585, "latencia_ms": 29, "custo_uc": 8.63},
+    {"origem": "ES", "destino": "IT", "distancia_km": 1364, "latencia_ms": 26, "custo_uc": 8.29},
+    {"origem": "IT", "destino": "GB", "distancia_km": 1435, "latencia_ms": 27, "custo_uc": 8.40},
+    {"origem": "GB", "destino": "NO", "distancia_km": 1153, "latencia_ms": 23, "custo_uc": 7.96},
+    {"origem": "NO", "destino": "SE", "distancia_km": 416, "latencia_ms": 14, "custo_uc": 6.85},
+    {"origem": "SE", "destino": "FI", "distancia_km": 396, "latencia_ms": 18, "custo_uc": 6.43},
+    {"origem": "FI", "destino": "RU", "distancia_km": 892, "latencia_ms": 28, "custo_uc": 6.77},
+    {"origem": "RU", "destino": "CN", "distancia_km": 5794, "latencia_ms": 89, "custo_uc": 17.68},
+    {"origem": "CN", "destino": "JP", "distancia_km": 2098, "latencia_ms": 35, "custo_uc": 9.39},
+    {"origem": "CN", "destino": "IN", "distancia_km": 3780, "latencia_ms": 60, "custo_uc": 11.54},
+    {"origem": "IN", "destino": "TH", "distancia_km": 2915, "latencia_ms": 53, "custo_uc": 9.82},
+    {"origem": "TH", "destino": "MY", "distancia_km": 1188, "latencia_ms": 32, "custo_uc": 7.23},
+    {"origem": "MY", "destino": "ID", "distancia_km": 1187, "latencia_ms": 32, "custo_uc": 7.22},
+    {"origem": "ID", "destino": "JP", "distancia_km": 5789, "latencia_ms": 85, "custo_uc": 14.57},
+    {"origem": "IT", "destino": "IN", "distancia_km": 5916, "latencia_ms": 91, "custo_uc": 17.87}
+  ]
+}
