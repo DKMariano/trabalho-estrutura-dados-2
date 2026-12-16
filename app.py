@@ -1,3 +1,5 @@
+import sys
+
 from flask import Flask, redirect, url_for, flash
 
 # Carrega os países do arquivo JSON na TabelaHash.
@@ -58,8 +60,15 @@ def tratar_erro_indices(erro):
     flash(str(erro), "danger")
     return redirect(url_for("admin"))
 
+# Evita carregar o app.py duas vezes (causava erro 404).
+if __name__ == "__main__":
+    sys.modules["app"] = sys.modules[__name__]
+
 
 # As rotas usam @app.route; por isso são importadas só aqui no fim,
 # depois que app, tabela_paises, grafo_rede e paginar já existem.
 # (importação circular entre o app.py e as rotas).
 from rotas import publicas, cliente, admin  # noqa: E402,F401
+
+if __name__ == "__main__":
+    app.run(debug=True)
